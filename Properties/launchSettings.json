@@ -1,0 +1,16 @@
+{
+  "profiles": {
+    "FoundryAgentsApi": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "AZURE_CREDENTIAL": "AzureCli",
+        "IS_LOCAL": "true",
+        "DAPR_HTTP_PORT": "3500",
+        "DAPR_GRPC_PORT": "50001"
+      },
+      "applicationUrl": "https://localhost:52050;http://localhost:52051"
+    }
+  }
+}
