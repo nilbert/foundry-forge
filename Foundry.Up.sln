@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{876FC60A-31D3-4BE0-A5CD-C01776893C21}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Foundry.Up.Infrastructure", "src\Foundry.Up.Infrastructure\Foundry.Up.Infrastructure.csproj", "{9906210E-4558-42C2-861E-66EA1FED1F37}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FoundryAgentsApi", "src\FoundryAgentsApi\FoundryAgentsApi.csproj", "{55F51B45-F573-4DB5-A590-B473928D8514}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{9906210E-4558-42C2-861E-66EA1FED1F37}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9906210E-4558-42C2-861E-66EA1FED1F37}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9906210E-4558-42C2-861E-66EA1FED1F37}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9906210E-4558-42C2-861E-66EA1FED1F37}.Release|Any CPU.Build.0 = Release|Any CPU
+		{55F51B45-F573-4DB5-A590-B473928D8514}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{55F51B45-F573-4DB5-A590-B473928D8514}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{55F51B45-F573-4DB5-A590-B473928D8514}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{55F51B45-F573-4DB5-A590-B473928D8514}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{9906210E-4558-42C2-861E-66EA1FED1F37} = {876FC60A-31D3-4BE0-A5CD-C01776893C21}
+		{55F51B45-F573-4DB5-A590-B473928D8514} = {876FC60A-31D3-4BE0-A5CD-C01776893C21}
+	EndGlobalSection
+EndGlobal

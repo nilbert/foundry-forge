@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet add *)",
+      "Bash(dotnet restore *)",
+      "Bash(cat ~/.nuget/packages/azure.ai.extensions.openai/2.0.0/README.md | grep -A 60 \"### Responses\" | head -80)",
+      "Read(//Users/nlb/.nuget/packages/azure.ai.extensions.openai/2.0.0/**)",
+      "Bash(mkdir -p /tmp/typecheck)",
+      "Read(//tmp/**)",
+      "Bash(dotnet build *)",
+      "Read(//private/tmp/typecheck/**)",
+      "Bash(dotnet run *)"
+    ]
+  }
+}

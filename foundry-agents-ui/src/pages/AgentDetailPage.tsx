@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, CalendarDays, Hash, Tag, Wifi } from "lucide-react";
+import { ArrowLeft, CalendarDays, Hash, MessageSquare, Tag, Wifi } from "lucide-react";
 import { getAgent } from "@/api/agents";
 import { InstructionTabs } from "@/components/InstructionTabs";
 
@@ -30,6 +30,10 @@ export function AgentDetailPage() {
         <Button variant="ghost" size="sm" onClick={() => navigate(-1)}>
           <ArrowLeft className="h-4 w-4 mr-1.5" />
           Volver
+        </Button>
+        <Button size="sm" onClick={() => navigate(`/agents/${id}/test`)}>
+          <MessageSquare className="h-4 w-4 mr-1.5" />
+          Probar agente
         </Button>
         <Separator orientation="vertical" className="h-5" />
         {isLoading ? (

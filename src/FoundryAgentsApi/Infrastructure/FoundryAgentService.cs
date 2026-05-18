@@ -1,6 +1,9 @@
+using System.IO.Compression;
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using FoundryAgentsApi.Application.Services;
 using Microsoft.Extensions.Options;
 
@@ -64,6 +67,37 @@ public sealed class FoundryAgentService : IFoundryAgentService
             DateTimeOffset.UtcNow,
             details.Count,
             details);
+    }
+
+    public async Task<byte[]> DownloadPromptsZipAsync(CancellationToken ct = default)
+    {
+        var agents = await FetchAgentsAsync(ct);
+
+        using var memStream = new MemoryStream();
+        using (var zip = new ZipArchive(memStream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var agent in agents)
+            {
+                var detail = MapToDetail(agent);
+                if (string.IsNullOrWhiteSpace(detail.Instructions))
+                    continue;
+
+                var safeName = SanitizeFileName(detail.Name ?? detail.Id);
+                var entry = zip.CreateEntry($"{safeName}.md", CompressionLevel.Optimal);
+
+                await using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
+                await writer.WriteAsync(detail.Instructions);
+            }
+        }
+
+        return memStream.ToArray();
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var clean = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+        return Regex.Replace(clean.Trim(), @"\s+", "_");
     }
 
     // --- Private helpers ---

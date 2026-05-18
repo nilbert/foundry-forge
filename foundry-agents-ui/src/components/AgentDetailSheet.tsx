@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, MessageSquare } from "lucide-react";
 import { getAgent } from "@/api/agents";
 import { InstructionTabs } from "./InstructionTabs";
 
@@ -37,6 +37,13 @@ export function AgentDetailSheet({ agentId, onClose }: Props) {
     }
   };
 
+  const handleTest = () => {
+    if (agentId) {
+      navigate(`/agents/${agentId}/test`);
+      onClose();
+    }
+  };
+
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
       <SheetContent className="w-full sm:max-w-2xl p-0 flex flex-col">
@@ -54,15 +61,16 @@ export function AgentDetailSheet({ agentId, onClose }: Props) {
                   <Badge variant="secondary" className="capitalize">{data.status}</Badge>
                 )}
               </div>
-              <Button
-                size="sm"
-                variant="outline"
-                className="shrink-0"
-                onClick={handleOpenFull}
-              >
-                <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-                Ver detalle
-              </Button>
+              <div className="flex gap-1.5 shrink-0">
+                <Button size="sm" onClick={handleTest}>
+                  <MessageSquare className="h-3.5 w-3.5 mr-1.5" />
+                  Probar
+                </Button>
+                <Button size="sm" variant="outline" onClick={handleOpenFull}>
+                  <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+                  Detalle
+                </Button>
+              </div>
             </div>
           )}
           {data?.description && (
