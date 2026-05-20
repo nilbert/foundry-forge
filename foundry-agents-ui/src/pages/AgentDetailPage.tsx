@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ArrowLeft, CalendarDays, Hash, MessageSquare, Tag, Wifi } from "lucide-react";
+import { ArrowLeft, CalendarDays, FlaskConical, Hash, MessageSquare, Tag, Wifi } from "lucide-react";
 import { getAgent } from "@/api/agents";
 import { InstructionTabs } from "@/components/InstructionTabs";
 
@@ -35,6 +35,16 @@ export function AgentDetailPage() {
           <MessageSquare className="h-4 w-4 mr-1.5" />
           Probar agente
         </Button>
+        {data?.kind === "workflow" && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => navigate(`/agents/${id}/test-suite`)}
+          >
+            <FlaskConical className="h-4 w-4 mr-1.5" />
+            Test suite
+          </Button>
+        )}
         <Separator orientation="vertical" className="h-5" />
         {isLoading ? (
           <Skeleton className="h-5 w-48" />

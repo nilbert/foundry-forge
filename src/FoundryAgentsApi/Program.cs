@@ -1,4 +1,5 @@
 #pragma warning disable OPENAI001
+using System.ClientModel;
 using System.Text.Json;
 using Azure.AI.Extensions.OpenAI;
 using Azure.AI.Projects;
@@ -180,7 +181,108 @@ app.MapPost("/api/agents/{agentId}/chat", async (
 .WithTags("Chat")
 .Produces(200);
 
+app.MapPost("/api/workflows/chat", async (
+    WorkflowChatRequest request,
+    AIProjectClient projectClient,
+    ILoggerFactory loggerFactory,
+    CancellationToken ct) =>
+{
+    var logger = loggerFactory.CreateLogger("WorkflowChat");
+
+    if (string.IsNullOrWhiteSpace(request.Name))
+        return Results.BadRequest(new { error = "Workflow name is required." });
+    if (string.IsNullOrWhiteSpace(request.Message))
+        return Results.BadRequest(new { error = "Message is required." });
+
+    var conversationsClient = projectClient.ProjectOpenAIClient.GetProjectConversationsClient();
+
+    string conversationId;
+    if (string.IsNullOrEmpty(request.ConversationId))
+    {
+        var conv = await conversationsClient.CreateProjectConversationAsync(cancellationToken: ct);
+        conversationId = conv.Value.Id;
+    }
+    else
+    {
+        conversationId = request.ConversationId;
+    }
+
+    AgentReference agentRef = string.IsNullOrEmpty(request.Version)
+        ? new AgentReference(name: request.Name)
+        : new AgentReference(name: request.Name, version: request.Version);
+  
+    var responsesClient = projectClient.ProjectOpenAIClient
+        .GetProjectResponsesClientForAgent(agentRef, conversationId);
+
+    var options = new CreateResponseOptions
+    {
+        ParallelToolCallsEnabled = true,
+        StreamingEnabled = false,
+        BackgroundModeEnabled = true,
+        ToolChoice = ResponseToolChoice.CreateAutoChoice(),
+        ConversationOptions = new ResponseConversationOptions(conversationId)
+    };
+    options.InputItems.Add(ResponseItem.CreateUserMessageItem(request.Message));
+
+    try
+    {
+        ClientResult<ResponseResult> response = await responsesClient.CreateResponseAsync(options, cancellationToken: ct);
+        while (response.Value.Status != ResponseStatus.Completed)
+        {
+            response = await responsesClient.GetResponseAsync(response.Value.Id, cancellationToken: ct);
+        }
+
+        if (logger.IsEnabled(LogLevel.Information))
+        {
+            var rawResponse = response.GetRawResponse();
+            var rawJson = rawResponse.Content?.ToString() ?? "";
+            logger.LogInformation(
+                "Workflow response | name={Name} version={Version} status={Status} httpStatus={HttpStatus} bodyLen={BodyLen}\n{Body}",
+                request.Name,
+                request.Version,
+                response.Value.Status,
+                rawResponse.Status,
+                rawJson.Length,
+                rawJson);
+        }
+
+        var outputText = response.Value.GetOutputText();
+        // var content = ExtractResponseText(response.Value);
+        return Results.Ok(new WorkflowChatResponse(conversationId, outputText));
+    }
+    catch (Exception ex) when (!ct.IsCancellationRequested)
+    {
+        return Results.Problem(detail: ex.Message, statusCode: 500);
+    }
+})
+.WithName("ChatWithWorkflow")
+.WithTags("Chat")
+.Accepts<WorkflowChatRequest>("application/json")
+.Produces<WorkflowChatResponse>(200)
+.Produces(400)
+.Produces(500);
+
 app.Run();
+
+static string ExtractResponseText(object response)
+{
+    
+    if (response is null) return string.Empty;
+    var type = response.GetType();
+
+    // Preferred: response.OutputText (string) — present on OpenAIResponse / ResponseResult.
+    var outputTextProp = type.GetProperty("OutputText");
+    if (outputTextProp?.GetValue(response) is string text && !string.IsNullOrEmpty(text))
+        return text;
+
+    // Fallback: GetOutputText() method.
+    var getOutputText = type.GetMethod("GetOutputText", System.Type.EmptyTypes);
+    if (getOutputText?.Invoke(response, null) is string text2 && !string.IsNullOrEmpty(text2))
+        return text2;
+
+    // Last resort: serialize whole thing.
+    return JsonSerializer.Serialize(response);
+}
 
 // --- DTOs ---
 
@@ -213,5 +315,9 @@ public record AgentsExportDto(
     IReadOnlyList<AgentDetailDto> Agents);
 
 public record ChatRequest(string Message, string? ConversationId);
+
+public record WorkflowChatRequest(string Name, string? Version, string Message, string? ConversationId);
+
+public record WorkflowChatResponse(string ConversationId, string Content);
 
 public record DownloadPromptsRequest(IReadOnlyList<string>? Ids);

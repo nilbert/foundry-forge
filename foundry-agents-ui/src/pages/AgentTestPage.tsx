@@ -6,12 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ArrowLeft, FileText, Send, Square } from "lucide-react";
 import { getAgent } from "@/api/agents";
-import { streamChat } from "@/api/chat";
 import { ChatMessage, TypingIndicator } from "@/components/ChatMessage";
-import type { ChatMessage as ChatMessageType } from "@/types/chat";
-
-let msgCounter = 0;
-const nextId = () => `msg-${++msgCounter}`;
+import { AutoResizeTextarea } from "@/components/AutoResizeTextarea";
+import { useChatRunner } from "@/hooks/useChatRunner";
 
 export function AgentTestPage() {
   const { id } = useParams<{ id: string }>();
@@ -24,13 +21,10 @@ export function AgentTestPage() {
     staleTime: 60_000,
   });
 
-  const [messages, setMessages] = useState<ChatMessageType[]>([]);
-  const [input, setInput] = useState("");
-  const [isStreaming, setIsStreaming] = useState(false);
-  const [showTyping, setShowTyping] = useState(false);
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const runner = useChatRunner(id);
+  const { messages, isStreaming, showTyping, sendMessage, abort, reset } = runner;
 
-  const abortRef = useRef<(() => void) | null>(null);
+  const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -41,80 +35,13 @@ export function AgentTestPage() {
   const handleSend = async () => {
     const text = input.trim();
     if (!text || isStreaming || !id) return;
-
     setInput("");
-    setMessages((prev) => [
-      ...prev,
-      { id: nextId(), role: "user", content: text },
-    ]);
-    setShowTyping(true);
-    setIsStreaming(true);
-
-    const assistantId = nextId();
-    let aborted = false;
-    abortRef.current = () => { aborted = true; };
-
-    try {
-      const gen = streamChat(id, text, conversationId);
-      let started = false;
-
-      for await (const event of gen) {
-        if (aborted) break;
-
-        if (event.type === "conversation_id" && event.value) {
-          setConversationId(event.value);
-        } else if (event.type === "chunk" && event.value) {
-          if (!started) {
-            setShowTyping(false);
-            setMessages((prev) => [
-              ...prev,
-              { id: assistantId, role: "assistant", content: event.value!, streaming: true },
-            ]);
-            started = true;
-          } else {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === assistantId
-                  ? { ...m, content: m.content + event.value }
-                  : m
-              )
-            );
-          }
-        } else if (event.type === "done") {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === assistantId ? { ...m, streaming: false } : m))
-          );
-          break;
-        } else if (event.type === "error") {
-          setShowTyping(false);
-          if (!started) {
-            setMessages((prev) => [
-              ...prev,
-              { id: assistantId, role: "assistant", content: `❌ Error: ${event.value}` },
-            ]);
-          }
-          break;
-        }
-      }
-
-      setMessages((prev) =>
-        prev.map((m) => (m.id === assistantId ? { ...m, streaming: false } : m))
-      );
-    } finally {
-      setShowTyping(false);
-      setIsStreaming(false);
-      abortRef.current = null;
-      textareaRef.current?.focus();
-    }
+    await sendMessage(text);
+    textareaRef.current?.focus();
   };
 
   const handleStop = () => {
-    abortRef.current?.();
-    setIsStreaming(false);
-    setShowTyping(false);
-    setMessages((prev) =>
-      prev.map((m) => (m.streaming ? { ...m, streaming: false } : m))
-    );
+    abort();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -125,8 +52,7 @@ export function AgentTestPage() {
   };
 
   const handleNewChat = () => {
-    setMessages([]);
-    setConversationId(null);
+    reset();
     textareaRef.current?.focus();
   };
 
@@ -221,26 +147,3 @@ export function AgentTestPage() {
     </div>
   );
 }
-
-interface AutoResizeTextareaProps extends Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, "onInput"> {}
-
-const AutoResizeTextarea = React.forwardRef<HTMLTextAreaElement, AutoResizeTextareaProps>(
-  ({ className, ...props }, ref) => {
-    const handleInput = (e: React.FormEvent<HTMLTextAreaElement>) => {
-      const el = e.currentTarget;
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-    };
-
-    return (
-      <textarea
-        ref={ref}
-        rows={1}
-        className={`flex-1 resize-none rounded-xl border bg-background px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 min-h-10.5 max-h-40 overflow-y-auto ${className ?? ""}`}
-        onInput={handleInput}
-        {...props}
-      />
-    );
-  }
-);
-AutoResizeTextarea.displayName = "AutoResizeTextarea";
