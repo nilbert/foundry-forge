@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AgentsPage } from "./pages/AgentsPage";
 import { AgentDetailPage } from "./pages/AgentDetailPage";
 import { AgentTestPage } from "./pages/AgentTestPage";
+import { ExportPage } from "./pages/ExportPage";
 
 const queryClient = new QueryClient();
 
@@ -14,6 +15,7 @@ function App() {
           <Route path="/" element={<AgentsPage />} />
           <Route path="/agents/:id" element={<AgentDetailPage />} />
           <Route path="/agents/:id/test" element={<AgentTestPage />} />
+          <Route path="/export" element={<ExportPage />} />
         </Routes>
       </BrowserRouter>
     </QueryClientProvider>

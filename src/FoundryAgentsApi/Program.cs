@@ -83,13 +83,27 @@ app.MapGet("/api/agents/export", async (IFoundryAgentService service, Cancellati
 
 app.MapGet("/api/agents/download-prompts", async (IFoundryAgentService service, CancellationToken ct) =>
 {
-    var zipBytes = await service.DownloadPromptsZipAsync(ct);
+    var zipBytes = await service.DownloadPromptsZipAsync(ids: null, ct: ct);
     var fileName = $"prompts_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss}.zip";
     return Results.File(zipBytes, "application/zip", fileName);
 })
 .WithName("DownloadPromptsZip")
 .WithTags("Agents")
-.Produces<FileContentResult>(200);
+.Produces(200);
+
+app.MapPost("/api/agents/download-prompts", async (
+    DownloadPromptsRequest? req,
+    IFoundryAgentService service,
+    CancellationToken ct) =>
+{
+    var zipBytes = await service.DownloadPromptsZipAsync(req?.Ids, ct);
+    var fileName = $"prompts_{DateTimeOffset.UtcNow:yyyyMMdd_HHmmss}.zip";
+    return Results.File(zipBytes, "application/zip", fileName);
+})
+.WithName("DownloadPromptsZipFiltered")
+.WithTags("Agents")
+.Accepts<DownloadPromptsRequest>("application/json")
+.Produces(200, contentType: "application/zip");
 
 app.MapPost("/api/agents/{agentId}/chat", async (
     string agentId,
@@ -199,3 +213,5 @@ public record AgentsExportDto(
     IReadOnlyList<AgentDetailDto> Agents);
 
 public record ChatRequest(string Message, string? ConversationId);
+
+public record DownloadPromptsRequest(IReadOnlyList<string>? Ids);

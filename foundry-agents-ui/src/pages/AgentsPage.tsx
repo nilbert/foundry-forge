@@ -1,11 +1,15 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Download } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import { AgentList } from "@/components/AgentList";
 import { AgentDetailSheet } from "@/components/AgentDetailSheet";
 import { getAgents } from "@/api/agents";
 
 export function AgentsPage() {
+  const navigate = useNavigate();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const { data = [], isLoading, error } = useQuery({
@@ -19,13 +23,19 @@ export function AgentsPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b px-6 py-4">
-        <h1 className="text-2xl font-semibold tracking-tight">Foundry Agents</h1>
-        {!isLoading && !error && (
-          <p className="text-sm text-muted-foreground mt-0.5">
-            {data.length} agent{data.length !== 1 ? "s" : ""} total
-          </p>
-        )}
+      <header className="border-b px-6 py-4 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Foundry Agents</h1>
+          {!isLoading && !error && (
+            <p className="text-sm text-muted-foreground mt-0.5">
+              {data.length} agent{data.length !== 1 ? "s" : ""} total
+            </p>
+          )}
+        </div>
+        <Button variant="outline" onClick={() => navigate("/export")}>
+          <Download className="size-4" />
+          Exportar
+        </Button>
       </header>
 
       <main className="px-6 py-6">

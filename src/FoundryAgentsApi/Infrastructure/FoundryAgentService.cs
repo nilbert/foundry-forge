@@ -69,28 +69,54 @@ public sealed class FoundryAgentService : IFoundryAgentService
             details);
     }
 
-    public async Task<byte[]> DownloadPromptsZipAsync(CancellationToken ct = default)
+    public async Task<byte[]> DownloadPromptsZipAsync(IEnumerable<string>? ids = null, CancellationToken ct = default)
     {
         var agents = await FetchAgentsAsync(ct);
+
+        HashSet<string>? filter = null;
+        if (ids is not null)
+        {
+            var set = new HashSet<string>(ids, StringComparer.Ordinal);
+            if (set.Count > 0)
+                filter = set;
+        }
 
         using var memStream = new MemoryStream();
         using (var zip = new ZipArchive(memStream, ZipArchiveMode.Create, leaveOpen: true))
         {
             foreach (var agent in agents)
             {
-                var detail = MapToDetail(agent);
-                if (string.IsNullOrWhiteSpace(detail.Instructions))
+                if (filter is not null && !filter.Contains(agent.Id))
                     continue;
 
-                var safeName = SanitizeFileName(detail.Name ?? detail.Id);
-                var entry = zip.CreateEntry($"{safeName}.md", CompressionLevel.Optimal);
+                var def = agent.Versions?.Latest?.Definition;
+                var (content, extension) = GetPromptContentAndExtension(def);
+                if (string.IsNullOrWhiteSpace(content))
+                    continue;
 
+                var sanitized = SanitizeFileName(agent.Name ?? agent.Id);
+                if (string.IsNullOrWhiteSpace(sanitized))
+                    sanitized = agent.Id;
+
+                var entry = zip.CreateEntry($"{sanitized}.{extension}", CompressionLevel.Optimal);
                 await using var writer = new StreamWriter(entry.Open(), Encoding.UTF8);
-                await writer.WriteAsync(detail.Instructions);
+                await writer.WriteAsync(content);
             }
         }
 
         return memStream.ToArray();
+    }
+
+    private static (string? content, string extension) GetPromptContentAndExtension(FoundryAgentDefinition? def)
+    {
+        if (def is null)
+            return (null, "md");
+
+        var isWorkflow = string.Equals(def.Kind, "workflow", StringComparison.OrdinalIgnoreCase);
+        if (isWorkflow && !string.IsNullOrWhiteSpace(def.Workflow))
+            return (def.Workflow, "yml");
+
+        return (def.Instructions, "md");
     }
 
     private static string SanitizeFileName(string name)
