@@ -37,6 +37,8 @@ Version numbers come from `versions.latest` at the moment of the call, so consec
 
 To hand the CLI to someone else, `deployment/scripts/package-workflow-cli.sh` cross-compiles a Windows zip from macOS/Linux (`--fdd` for the runtime-dependent variant, `--rid` for other targets) — that script is the source of truth for the packaging steps, and the `/package-cli` slash command just calls it. Full usage lives in that project's [README](backend/src/Foundry.Up.WorkflowDownloader/README.md).
 
+Two project slash commands wrap this CLI: `/sync-workflows` (dry-run plan → confirmation → upload, defaulting to `--no-local --skip-existing`) and `/package-cli`. Both live in `.claude/commands/`; uploads go to a shared dev environment, so keep the confirmation step if you edit them.
+
 VS Code: task **"Start Dev (VS Code Terminals)"** (default build task) runs both dev servers; launch config **"Full Stack Debug"** attaches the .NET debugger and Chrome.
 
 Container: `docker build -f deployment/Dockerfile -t foundry-up .` from the repo root (build context must be the root — the Dockerfile copies both `frontend/` and `backend/`).

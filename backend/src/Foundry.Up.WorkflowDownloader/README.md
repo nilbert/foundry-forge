@@ -38,6 +38,9 @@ dotnet run --project backend/src/Foundry.Up.WorkflowDownloader -- \
   --upload -n MinorTravel -p MinorTravelPermit=minors-travel
 ```
 
+Desde Claude Code hay dos comandos que envuelven esto: **`/sync-workflows`** (plan en
+dry-run → confirmación → subida) y **`/package-cli`** (empaquetar para distribuir).
+
 Compilado una vez, se puede lanzar sin `dotnet run`:
 
 ```bash
