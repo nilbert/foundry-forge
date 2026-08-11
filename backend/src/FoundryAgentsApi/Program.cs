@@ -40,6 +40,39 @@ builder.Services.AddSingleton(sp =>
     return new AIProjectClient(new Uri(settings.ProjectEndpoint), credential);
 });
 
+
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+                     ?? new[] { "http://localhost:8080" };
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend", policy =>
+    {
+        // In development, allow any localhost port for flexibility
+        if (builder.Environment.IsDevelopment())
+        {
+            policy.SetIsOriginAllowed(origin => 
+                {
+                    if (Uri.TryCreate(origin, UriKind.Absolute, out var uri))
+                    {
+                        return uri.Host == "localhost" || uri.Host == "127.0.0.1";
+                    }
+                    return false;
+                })
+                .AllowAnyMethod()
+                .AllowAnyHeader()
+                .AllowCredentials();
+        }  
+        else
+        {
+            policy.WithOrigins(allowedOrigins)
+                .AllowAnyMethod()
+                .AllowAnyHeader()
+                .AllowCredentials();
+        }
+    });
+});
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -261,6 +294,13 @@ app.MapPost("/api/workflows/chat", async (
 .Produces<WorkflowChatResponse>(200)
 .Produces(400)
 .Produces(500);
+
+// Serve static files from wwwroot (frontend)
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+app.UseCors("AllowFrontend");
+
 
 app.Run();
 

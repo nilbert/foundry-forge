@@ -11,7 +11,8 @@
       "Read(//private/tmp/typecheck/**)",
       "Bash(dotnet run *)",
       "Bash(strings ~/.nuget/packages/azure.ai.projects.openai/*/lib/net8.0/Azure.AI.Projects.OpenAI.dll 2>/dev/null | grep -iE \"\\(ResponseResult|GetOutputText|OutputText|GetProjectResponsesClient\\)\" | sort -u | head -40)",
-      "Read(//Users/nlb/.nuget/packages/azure.ai.projects.openai/**)"
+      "Read(//Users/nlb/.nuget/packages/azure.ai.projects.openai/**)",
+      "Bash(docker build *)"
     ]
   }
 }

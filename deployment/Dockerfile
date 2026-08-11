@@ -35,18 +35,17 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS backend-builder
 WORKDIR /app
 
 # Copy solution and project files
-COPY backend/WebApp.sln ./
-COPY backend/WebApp.Api/WebApp.Api.csproj ./backend/WebApp.Api/
-COPY backend/WebApp.ServiceDefaults/WebApp.ServiceDefaults.csproj ./backend/WebApp.ServiceDefaults/
+COPY backend/Foundry.Up.sln ./backend/
+COPY backend/src/FoundryAgentsApi/FoundryAgentsApi.csproj ./backend/src/FoundryAgentsApi/
 
 # Restore dependencies
-RUN dotnet restore backend/WebApp.Api/WebApp.Api.csproj
+RUN dotnet restore backend/src/FoundryAgentsApi/FoundryAgentsApi.csproj
 
 # Copy source code
 COPY backend/ ./backend/
 
 # Build and publish
-RUN dotnet publish backend/WebApp.Api/WebApp.Api.csproj -c Release -o /app/publish
+RUN dotnet publish backend/src/FoundryAgentsApi/FoundryAgentsApi.csproj -c Release -o /app/publish
 
 # Stage 3: Runtime - .NET API serving both backend and frontend static files
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine
@@ -70,4 +69,4 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 USER app
 
 # Start the .NET API (which will also serve frontend static files from wwwroot)
-ENTRYPOINT ["dotnet", "WebApp.Api.dll"]
+ENTRYPOINT ["dotnet", "FoundryAgentsApi.dll"]
