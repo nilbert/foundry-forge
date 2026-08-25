@@ -34,12 +34,18 @@ internal sealed class FoundryWorkflowClient : IDisposable
         _http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
     }
 
-    /// <summary>Fetches every agent and keeps the ones whose latest version is a workflow.</summary>
-    public async Task<IReadOnlyList<WorkflowDocument>> GetWorkflowsAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Fetches every agent once and splits it in two: the workflows to download and the
+    /// prompt agents they can invoke, indexed by name and by id so a workflow reference
+    /// resolves either way.
+    /// </summary>
+    public async Task<FoundryProjectSnapshot> GetProjectAsync(CancellationToken ct = default)
     {
         var agents = await FetchAllAgentsAsync(ct);
 
         var workflows = new List<WorkflowDocument>();
+        var prompts = new Dictionary<string, PromptAgentDocument>(StringComparer.OrdinalIgnoreCase);
+
         foreach (var agent in agents)
         {
             var latest = agent.Versions?.Latest;
@@ -47,16 +53,31 @@ internal sealed class FoundryWorkflowClient : IDisposable
 
             if (definition is null)
                 continue;
-            if (!string.Equals(definition.Kind, "workflow", StringComparison.OrdinalIgnoreCase))
-                continue;
-            if (string.IsNullOrWhiteSpace(definition.Workflow))
-                continue;
 
             var name = agent.Name ?? latest?.Name ?? definition.Name ?? agent.Id;
-            workflows.Add(new WorkflowDocument(agent.Id, name, latest?.Version, definition.Workflow));
+
+            if (string.Equals(definition.Kind, "workflow", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!string.IsNullOrWhiteSpace(definition.Workflow))
+                    workflows.Add(new WorkflowDocument(agent.Id, name, latest?.Version, definition.Workflow));
+
+                continue;
+            }
+
+            var prompt = new PromptAgentDocument(
+                agent.Id,
+                name,
+                latest?.Version,
+                definition.Instructions,
+                definition);
+
+            // The name is the primary key; the id is only an alias when it differs.
+            prompts[name] = prompt;
+            if (!string.IsNullOrEmpty(agent.Id))
+                prompts.TryAdd(agent.Id, prompt);
         }
 
-        return workflows;
+        return new FoundryProjectSnapshot(workflows, prompts);
     }
 
     private async Task<List<FoundryAgent>> FetchAllAgentsAsync(CancellationToken ct)

@@ -23,8 +23,14 @@ internal sealed class CommandLineOptions
 
     public const string HelpText = """
         foundry-workflows — descarga los YAML de los workflows de Azure AI Foundry
-        como <Nombre>_<version>.yml (por ejemplo Reports_164.yml) y, opcionalmente,
-        los sube a un contenedor de Blob Storage.
+        como <Nombre>_<version>.yml (por ejemplo Reports_164.yml) junto con los
+        agentes que invoca cada uno, y opcionalmente lo sube todo a un contenedor
+        de Blob Storage.
+
+        De cada agente referenciado se escriben dos ficheros: <Nombre>_<version>.md
+        con el prompt y <Nombre>_<version>.json con la definición completa (modelo,
+        reasoning, tools). Van a <carpeta>/agents/<version del workflow>/, así que
+        cada carpeta queda como una foto completa de esa versión del workflow.
 
         Uso:
           dotnet run --project backend/src/Foundry.Up.WorkflowDownloader -- [opciones]
@@ -38,10 +44,11 @@ internal sealed class CommandLineOptions
 
         Salida local:
           -o, --output <dir>        Carpeta de salida (por defecto: ./workflows)
+                                    Los agentes van a <dir>/agents/<Workflow>_<version>/
               --no-local            No escribe la copia local (solo sube a Storage)
 
         Blob Storage:
-          -u, --upload              Sube los YAML al contenedor configurado
+          -u, --upload              Sube los YAML y sus agentes al contenedor
               --account <cuenta>    Cuenta de storage: nombre o URL completa
                                     (por defecto: FOUNDRY_STORAGE_ACCOUNT o appsettings.json)
           -c, --container <nombre>  Contenedor (por defecto: workflows)
@@ -59,6 +66,10 @@ internal sealed class CommandLineOptions
 
         Rutas: se resuelven con la sección Storage:Paths de appsettings.json (o con
         --path). Un workflow sin mapeo usa un slug de su nombre (Reports → reports).
+
+        Agentes: se descubren leyendo las acciones InvokeAzureAgent del YAML, así que
+        solo bajan los que el workflow usa de verdad. Un agente compartido por varios
+        workflows se copia en la carpeta de cada uno.
         """;
 
     /// <summary>

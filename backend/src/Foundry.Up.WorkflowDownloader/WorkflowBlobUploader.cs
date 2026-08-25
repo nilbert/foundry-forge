@@ -7,13 +7,13 @@ using Azure.Storage.Blobs.Models;
 namespace Foundry.Up.WorkflowDownloader;
 
 /// <summary>
-/// Uploads workflow YAML to a blob container, one folder per workflow, e.g.
+/// Uploads workflow YAML to a blob container, one folder per workflow, with the agents it
+/// invokes underneath, e.g.
 /// https://{account}.blob.core.windows.net/workflows/minors-travel/MinorTravelPermit_114.yml
+/// https://{account}.blob.core.windows.net/workflows/minors-travel/agents/114/MinorOpenAgent_68.json
 /// </summary>
 internal sealed class WorkflowBlobUploader
 {
-    private const string YamlContentType = "application/yaml";
-
     private readonly BlobContainerClient _container;
     private readonly IReadOnlyDictionary<string, string> _pathMap;
 
@@ -45,6 +45,23 @@ internal sealed class WorkflowBlobUploader
     }
 
     /// <summary>
+    /// "minors-travel/agents/114/MinorOpenAgent_68.json" — the agents of a workflow hang off
+    /// its own folder, under the workflow version they were published with.
+    /// </summary>
+    public string BuildAgentBlobName(WorkflowDocument workflow, string fileName) =>
+        BuildBlobName(workflow, $"{AgentFolder(workflow)}/{fileName}");
+
+    /// <summary>
+    /// The blob "folder" holding this workflow's agents, for reporting. Built without the
+    /// trailing slash and re-added afterwards — the SDK strips it from a blob URI.
+    /// </summary>
+    public string AgentFolderUri(WorkflowDocument workflow) =>
+        BlobUri(BuildBlobName(workflow, AgentFolder(workflow))) + "/";
+
+    private static string AgentFolder(WorkflowDocument workflow) =>
+        $"agents/{WorkflowNaming.GetVersionFolder(workflow)}";
+
+    /// <summary>
     /// Folder for this workflow: the configured mapping when there is one, otherwise a
     /// slug of the workflow name. <paramref name="mapped"/> reports which one was used.
     /// </summary>
@@ -71,7 +88,7 @@ internal sealed class WorkflowBlobUploader
     /// <summary>Returns true when the blob was uploaded, false when it existed and skipExisting was set.</summary>
     public async Task<bool> UploadAsync(
         string blobName,
-        string yaml,
+        string content,
         bool skipExisting,
         CancellationToken ct = default)
     {
@@ -79,7 +96,7 @@ internal sealed class WorkflowBlobUploader
 
         var options = new BlobUploadOptions
         {
-            HttpHeaders = new BlobHttpHeaders { ContentType = YamlContentType }
+            HttpHeaders = new BlobHttpHeaders { ContentType = ContentTypeFor(blobName) }
         };
 
         // IfNoneMatch = * makes the service reject the write if the blob already exists.
@@ -88,7 +105,7 @@ internal sealed class WorkflowBlobUploader
 
         try
         {
-            await blob.UploadAsync(BinaryData.FromString(yaml), options, ct);
+            await blob.UploadAsync(BinaryData.FromString(content), options, ct);
             return true;
         }
         catch (RequestFailedException ex) when (skipExisting && ex.Status == 409)
@@ -96,6 +113,14 @@ internal sealed class WorkflowBlobUploader
             return false;
         }
     }
+
+    private static string ContentTypeFor(string blobName) =>
+        Path.GetExtension(blobName).ToLowerInvariant() switch
+        {
+            ".json" => "application/json",
+            ".md" => "text/markdown",
+            _ => "application/yaml"
+        };
 
     private static string ResolveAccountUrl(string account) =>
         account.Contains("://", StringComparison.Ordinal)

@@ -13,26 +13,40 @@ internal sealed class WorkflowNaming
 
     public string GetFileName(WorkflowDocument workflow)
     {
-        var name = Sanitize(workflow.Name);
+        var name = SanitizeSegment(workflow.Name);
         if (string.IsNullOrEmpty(name))
-            name = Sanitize(workflow.Id);
+            name = SanitizeSegment(workflow.Id);
 
-        var version = Sanitize(workflow.Version ?? string.Empty);
+        var version = SanitizeSegment(workflow.Version ?? string.Empty);
         var baseName = string.IsNullOrEmpty(version) ? name : $"{name}_{version}";
 
         var fileName = $"{baseName}.yml";
         if (_used.Add(fileName))
             return fileName;
 
-        fileName = $"{baseName}_{Sanitize(workflow.Id)}.yml";
+        fileName = $"{baseName}_{SanitizeSegment(workflow.Id)}.yml";
         var suffix = 2;
         while (!_used.Add(fileName))
-            fileName = $"{baseName}_{Sanitize(workflow.Id)}_{suffix++}.yml";
+            fileName = $"{baseName}_{SanitizeSegment(workflow.Id)}_{suffix++}.yml";
 
         return fileName;
     }
 
-    private static string Sanitize(string value)
+    /// <summary>
+    /// Folder that holds the agents of this workflow version, e.g. "132". Falls back to
+    /// "latest" for a workflow with no published version.
+    /// </summary>
+    public static string GetVersionFolder(WorkflowDocument workflow)
+    {
+        var version = SanitizeSegment(workflow.Version ?? string.Empty);
+        return string.IsNullOrEmpty(version) ? "latest" : version;
+    }
+
+    /// <summary>
+    /// Makes one path segment safe: invalid characters and whitespace become "_".
+    /// Shared with the agent files so both sides name things the same way.
+    /// </summary>
+    public static string SanitizeSegment(string value)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var clean = new string(value.Select(c => invalid.Contains(c) ? '_' : c).ToArray());

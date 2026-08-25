@@ -1,12 +1,26 @@
 # foundry-workflows
 
 Consola que descarga los YAML de los workflows de Azure AI Foundry como
-`<Nombre>_<version>.yml` (ej. `Reports_164.yml`) y, opcionalmente, los sube a un
-contenedor de Blob Storage en `<contenedor>/<carpeta>/<Nombre>_<version>.yml`.
+`<Nombre>_<version>.yml` (ej. `Reports_164.yml`) **junto con los agentes que invoca cada
+uno**, y opcionalmente lo sube todo a un contenedor de Blob Storage.
 
 ```
 https://stcvmprocessordev.blob.core.windows.net/workflows/minors-travel/MinorTravelPermit_117.yml
                                                 └ contenedor ┘└ carpeta ┘└──── fichero ─────┘
+```
+
+Cada carpeta queda como una **foto completa de esa versión del workflow**: el YAML más los
+agentes tal como estaban al publicarlo.
+
+```
+workflows/minors-travel/
+  MinorTravelPermit_132.yml
+  agents/132/                        ← 132 es la versión del workflow
+    MinorOpenAgent_68.md             ← el prompt, legible
+    MinorOpenAgent_68.json           ← la definición completa: model, reasoning, tools
+    SharedPreviewConfirmationAgent_7.md
+    SharedPreviewConfirmationAgent_7.json
+    …
 ```
 
 Habla directamente con el REST de Foundry: **no necesita que `FoundryAgentsApi` esté
@@ -24,7 +38,7 @@ levantada**.
 # Ver todos los flags (referencia viva, siempre al día)
 dotnet run --project backend/src/Foundry.Up.WorkflowDownloader -- --help
 
-# Descargar todos los workflows a ./workflows
+# Descargar todos los workflows (y sus agentes) a ./workflows
 dotnet run --project backend/src/Foundry.Up.WorkflowDownloader -- -o ./workflows
 
 # Ver a qué URLs iría cada fichero, sin escribir nada
@@ -137,7 +151,7 @@ compilar en Windows.
 | `-n, --name <texto>` | Solo workflows cuyo nombre contenga `<texto>`. Repetible |
 | `-o, --output <dir>` | Carpeta local de salida (por defecto `./workflows`) |
 | `--no-local` | No escribe copia local. Requiere `--upload` |
-| `-u, --upload` | Sube los YAML al contenedor |
+| `-u, --upload` | Sube los YAML y sus agentes al contenedor |
 | `--account <cuenta>` | Nombre (`stcvmprocessordev`) o URL completa de la cuenta |
 | `-c, --container <nombre>` | Contenedor (por defecto `workflows`) |
 | `-p, --path <Nom>=<ruta>` | Carpeta destino de un workflow. Repetible |
@@ -194,6 +208,30 @@ artefacto publicado. En otros entornos, sobreescríbelos por variables de entorn
 La cuenta que trae por defecto es la de **dev**. Para otros entornos, override con
 `--account` o `FOUNDRY_STORAGE_ACCOUNT`.
 
+## Qué agentes se descargan
+
+Los que el workflow **invoca de verdad**, no todos los del proyecto. Se descubren leyendo
+las acciones `InvokeAzureAgent` del propio YAML:
+
+```yaml
+- kind: InvokeAzureAgent
+  id: Agent_MinorSetRestrictionsAgent
+  agent:
+    name: MinorSetRestrictionsAgent
+```
+
+Consecuencias prácticas:
+
+- Un agente compartido por varios workflows (los `Shared*Agent`) se **copia en la carpeta de
+  cada uno**. Es a propósito: cada carpeta tiene que sostenerse sola.
+- Los agentes que no referencia ningún workflow (pruebas, borradores) **no se descargan**.
+  Para esos está el endpoint `/api/agents/download-prompts` de la API.
+- Si una referencia apunta a un agente que ya no existe, la ejecución lo avisa al terminar
+  en vez de fallar.
+- Si el número de referencias leídas no cuadra con el de acciones `InvokeAzureAgent`, avisa
+  también: es la señal de que Foundry ha cambiado el formato del YAML y el extractor se ha
+  quedado corto.
+
 ## Nombres de fichero y carpetas
 
 - **Fichero**: `<Nombre>_<version>.yml`. Si el agente no tiene versión, `<Nombre>.yml`.
@@ -204,7 +242,14 @@ La cuenta que trae por defecto es la de **dev**. Para otros entornos, override c
   → `minors-travel` **no** es derivable, así que casos así necesitan mapeo explícito.
 - Si dos workflows generasen el mismo fichero, al segundo se le añade el id del agente en
   vez de sobrescribirlo en silencio.
-- Los blobs se suben con `Content-Type: application/yaml`.
+- **Agentes**: `<carpeta del workflow>/agents/<version del workflow>/<Agente>_<version>.md`
+  y `.json`. Ojo con las dos versiones: la de la carpeta es la del **workflow**, la del
+  fichero es la del **agente**. Un workflow sin versión usa `agents/latest/`.
+- En local el YAML sigue en la raíz de `-o` y los agentes van a
+  `agents/<Workflow>_<version>/`: la carpeta del contenedor sale de `Storage:Paths`, que es
+  un concepto solo de Storage.
+- Los blobs se suben con el `Content-Type` que toca: `application/yaml`, `text/markdown` o
+  `application/json`.
 
 ## Códigos de salida
 
@@ -231,8 +276,11 @@ La cuenta que trae por defecto es la de **dev**. Para otros entornos, override c
 
 - Solo baja la **última versión publicada** de cada workflow. El histórico
   (`Reports_163`, `162`…) requeriría llamar al endpoint de versiones por agente.
-- Solo trata agentes con `definition.kind == "workflow"`. Los prompts de los agentes
-  normales se descargan desde la API (`/api/agents/download-prompts`).
+- De los agentes también baja solo su **última versión publicada**, aunque el workflow
+  fuese publicado contra una anterior. La carpeta `agents/<version>` fija la versión del
+  workflow, no congela el histórico de cada agente.
+- Los agentes que ningún workflow invoca no se descargan; para esos está
+  `/api/agents/download-prompts` en la API.
 - Los modelos del API de Foundry están duplicados respecto a
   `FoundryAgentsApi/Infrastructure/FoundryAgentService.cs`; si cambia el contrato, hay que
   tocar los dos sitios.

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Foundry.Up.WorkflowDownloader;
@@ -59,7 +60,33 @@ internal sealed class FoundryAgentDefinition
     /// <summary>Workflow YAML — present when kind == "workflow".</summary>
     [JsonPropertyName("workflow")]
     public string? Workflow { get; set; }
+
+    /// <summary>System prompt (Markdown) — present when kind == "prompt".</summary>
+    [JsonPropertyName("instructions")]
+    public string? Instructions { get; set; }
+
+    /// <summary>
+    /// Everything else Foundry sends for a prompt agent: model, reasoning, tools, text,
+    /// tool_choice… Capturing it verbatim lets the JSON export round-trip the full
+    /// definition without having to type every field the API may add.
+    /// </summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
 /// <summary>A workflow ready to be written to disk.</summary>
 internal sealed record WorkflowDocument(string Id, string Name, string? Version, string Yaml);
+
+/// <summary>What a single pass over the project returns: its workflows and the prompt
+/// agents they can invoke, keyed by name (and by id when it differs).</summary>
+internal sealed record FoundryProjectSnapshot(
+    IReadOnlyList<WorkflowDocument> Workflows,
+    IReadOnlyDictionary<string, PromptAgentDocument> PromptAgents);
+
+/// <summary>A prompt agent invoked by a workflow, ready to be written to disk.</summary>
+internal sealed record PromptAgentDocument(
+    string Id,
+    string Name,
+    string? Version,
+    string? Instructions,
+    FoundryAgentDefinition Definition);
