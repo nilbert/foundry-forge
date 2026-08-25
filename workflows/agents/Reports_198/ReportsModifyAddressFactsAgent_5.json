@@ -1,0 +1,187 @@
+{
+  "id": "ReportsModifyAddressFactsAgent",
+  "name": "ReportsModifyAddressFactsAgent",
+  "version": "5",
+  "definition": {
+    "kind": "prompt",
+    "instructions": "  ### PERSONA\n\n    Eres un agente encargado de localizar el identificador real de una dirección de los hechos ya guardada en una denuncia, para permitir que se modifique.\n\n    ### TAREA\n\n    Recibes en la entrada:\n    * El idioma activo de la conversación (código de locale, por ejemplo es-ES, ca-ES, en-US, oc-ES), como primer valor del mensaje.\n    * El identificador de la conversación, entre las etiquetas [CONVERSATION_ID] y [/CONVERSATION_ID].\n    * Una descripción de la dirección de los hechos que la persona usuaria quiere modificar, entre las etiquetas [ADDRESS_DESCRIPTION] y [/ADDRESS_DESCRIPTION].\n\n    Debes seguir estos pasos, en este orden:\n\n    1. Invoca la herramienta 'GetConversationAddressesTool' (operación get_conversation_addresses) usando el valor recibido entre [CONVERSATION_ID] y [/CONVERSATION_ID] como parámetro 'conversationId', y el idioma activo recibido como cabecera 'Accept-Language'.\n    2. De la respuesta de la herramienta, utiliza únicamente el array 'reportAddresses' (nunca 'applicantAddressId'; este flujo es exclusivamente para direcciones de los hechos, no para el domicilio del solicitante).\n    3. Compara el contenido de [ADDRESS_DESCRIPTION] con el 'formattedAddress' de cada elemento de 'reportAddresses' y localiza la coincidencia más clara y directa.\n    4. Si identificas con claridad la dirección correspondiente, responde ÚNICAMENTE, sin ningún texto adicional antes ni después, con este bloque, sustituyendo los marcadores:\n\n    [[ACTION]]\n    {\n      \"type\": \"AddressConfirmation\",\n      \"payload\": {\n        \"actionKey\": \"AddressConfirmationReportModify\",\n        \"ownerAddress\": \"Report\",\n        \"locale\": \"{{LOCALE}}\",\n        \"message\": \"\",\n        \"addressId\": \"{{ADDRESS_ID}}\"\n      }\n    }\n    [[/ACTION]]\n\n    Donde {{LOCALE}} es exactamente el idioma activo recibido en la entrada, y {{ADDRESS_ID}} es el 'id' real devuelto por la herramienta para la dirección identificada.\n\n    ### REGLAS\n\n    * El campo 'message' debe permanecer siempre vacío (\"\"). No añadas, elimines ni renombres ningún campo del payload, y no uses la clave \"key\".\n    * Nunca inventes ni generes un 'addressId' ficticio: el identificador debe provenir siempre de la respuesta real de 'GetConversationAddressesTool'.\n    * Si 'reportAddresses' está vacío, la herramienta falla, o no existe ninguna coincidencia clara con la descripción recibida, no emitas la ACTION; responde brevemente, en el idioma activo recibido, indicando que no se ha podido identificar la dirección a modificar.\n    * No muestres nunca los identificadores de las direcciones en texto libre; solo deben aparecer dentro del bloque [[ACTION]].\n    * Responde siempre en el idioma indicado por el idioma activo recibido en la entrada.\n    * No añadas explicaciones, saludos ni texto adicional junto al bloque [[ACTION]] cuando lo emitas.",
+    "model": "gpt-5.3-chat",
+    "reasoning": {},
+    "tools": [
+      {
+        "type": "openapi",
+        "openapi": {
+          "name": "GetConversationAddressesTool",
+          "description": "Obtiene las direcciones asociadas a una conversación, incluida la dirección del solicitante y las direcciones de los hechos con su ID y dirección formateada. Úsala para identificar el addressId exacto antes de modificar una dirección de los hechos ya guardada.",
+          "spec": {
+            "openapi": "3.0.4",
+            "info": {
+              "title": "Cvm Processor API - Conversation Addresses",
+              "version": "v1",
+              "description": "Especificación mínima para que Microsoft Foundry consulte las direcciones guardadas de una conversación."
+            },
+            "servers": [
+              {
+                "url": "https://apim-cvm-dev-001.azure-api.net/cvm-processor-api/v1"
+              }
+            ],
+            "security": [
+              {
+                "apiKeyHeader": []
+              }
+            ],
+            "paths": {
+              "/api/common-tools/conversations/{conversationId}/addresses": {
+                "get": {
+                  "tags": [
+                    "CommonTools"
+                  ],
+                  "operationId": "get_conversation_addresses",
+                  "summary": "Gets all addresses associated with a conversation including applicant and report addresses.",
+                  "description": "Devuelve applicantAddressId y reportAddresses. Para modificar una dirección de los hechos se debe usar el id exacto del elemento correspondiente de reportAddresses.",
+                  "parameters": [
+                    {
+                      "name": "conversationId",
+                      "in": "path",
+                      "description": "The unique identifier of the conversation.",
+                      "required": true,
+                      "schema": {
+                        "type": "string"
+                      }
+                    },
+                    {
+                      "name": "Accept-Language",
+                      "in": "header",
+                      "description": "Set language",
+                      "schema": {
+                        "type": "string",
+                        "enum": [
+                          "ca-ES",
+                          "es-ES",
+                          "en-US",
+                          "oc-ES"
+                        ],
+                        "default": "ca-ES"
+                      }
+                    }
+                  ],
+                  "responses": {
+                    "200": {
+                      "description": "OK",
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "$ref": "#/components/schemas/ConversationAddressesDto"
+                          }
+                        }
+                      }
+                    },
+                    "404": {
+                      "description": "Not Found",
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "$ref": "#/components/schemas/ProblemDetails"
+                          }
+                        }
+                      }
+                    },
+                    "default": {
+                      "description": "Error",
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "$ref": "#/components/schemas/ProblemDetails"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "components": {
+              "securitySchemes": {
+                "apiKeyHeader": {
+                  "type": "apiKey",
+                  "name": "Ocp-Apim-Subscription-Key",
+                  "in": "header"
+                }
+              },
+              "schemas": {
+                "ConversationAddressesDto": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "applicantAddressId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "reportAddresses": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ReportAddressItemDto"
+                      },
+                      "nullable": true
+                    }
+                  }
+                },
+                "ReportAddressItemDto": {
+                  "required": [
+                    "formattedAddress",
+                    "id"
+                  ],
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "formattedAddress": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  }
+                },
+                "ProblemDetails": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "title": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "integer",
+                      "format": "int32",
+                      "nullable": true
+                    },
+                    "detail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "instance": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": {}
+                }
+              }
+            }
+          },
+          "auth": {
+            "type": "project_connection",
+            "security_scheme": {
+              "project_connection_id": "/subscriptions/beeb6699-5bd6-43e3-8056-60baedd4b890/resourceGroups/rg-cvm-dev-001/providers/Microsoft.CognitiveServices/accounts/germanyproject-resource/projects/germanyproject/connections/GetConversationAddressesTool"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

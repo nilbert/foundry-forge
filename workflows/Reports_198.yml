@@ -1,0 +1,1583 @@
+kind: workflow
+trigger:
+  kind: OnConversationStart
+  id: Trigger_OnConversationStart
+  actions:
+    - kind: SetVariable
+      id: Set_InitialInput
+      variable: Local.InitialInput
+      value: =If(Find("[FileUploaded]", System.LastMessage.Text), First(Split(System.LastMessage.Text, "[FileUploaded]")).Value, System.LastMessage.Text)
+    - kind: CreateConversation
+      id: Create_LanguageDetectorConversation
+      conversationId: Local.Conversation740
+    - kind: InvokeAzureAgent
+      id: Agent_SharedConversationLanguageDetectorAgent
+      agent:
+        name: SharedConversationLanguageDetectorAgent
+      conversationId: =Local.Conversation740
+      input:
+        messages: =Local.InitialInput
+      output:
+        autoSend: false
+        messages: Local.Language
+    - kind: SetVariable
+      id: Set_ActiveConversationLanguage
+      variable: Local.ActiveConversationLanguage
+      value: |-
+        =With(
+          {
+            RawLocale: Lower(
+              Trim(
+                Coalesce(
+                  IfError(Last(ShowColumns(Local.Language, Text)).Text, Blank()),
+                  IfError(First(ShowColumns(Local.Language, Text)).Text, Blank()),
+                  IfError(Last(Local.Language).Text, Blank()),
+                  IfError(First(Local.Language).Text, Blank()),
+                  ""
+                )
+              )
+            )
+          },
+          If(
+            IfError(Find("ca-es", RawLocale), 0) > 0,
+            "ca-ES",
+            If(
+              IfError(Find("oc-es", RawLocale), 0) > 0,
+              "oc-ES",
+              If(
+                IfError(Find("en-us", RawLocale), 0) > 0,
+                "en-US",
+                If(
+                  IfError(Find("es-es", RawLocale), 0) > 0,
+                  "es-ES",
+                  "es-ES"
+                )
+              )
+            )
+          )
+        )
+    - kind: SetVariable
+      id: Set_ActiveConversationLanguageSafeguard
+      variable: Local.ActiveConversationLanguage
+      value: =If(IsBlank(Trim(Coalesce(Local.ActiveConversationLanguage, ""))), "es-ES", Local.ActiveConversationLanguage)
+    - kind: SetVariable
+      id: Set_ConversationLanguageAction
+      variable: Local.ConversationLanguageAction
+      value: =Concatenate("[[ACTION]]", Char(10), "{", Char(34), "type", Char(34), ":", Char(34), "ConversationLanguage", Char(34), ",", Char(34), "locale", Char(34), ":", Char(34), Local.ActiveConversationLanguage, Char(34), "}", Char(10), "[[/ACTION]]")
+    - kind: SendActivity
+      id: Send_ConversationLanguageAction
+      activity: "{Local.ConversationLanguageAction}"
+    - kind: SetVariable
+      id: Set_ShowLanguageDisclaimer
+      variable: Local.ShowLanguageDisclaimer
+      value: =Not(Or(Local.ActiveConversationLanguage="es-ES",Local.ActiveConversationLanguage="ca-ES"))
+    - kind: SetVariable
+      id: Set_InitialInputWithoutLanguage
+      variable: Local.InitialInput
+      value: |-
+        =With(
+          {
+            BodyStart: IfError(Find("UserFullName:", Local.InitialInput), 0)
+          },
+          If(
+            BodyStart > 0,
+            Mid(Local.InitialInput, BodyStart),
+            Local.InitialInput
+          )
+        )
+    - kind: ConditionGroup
+      id: If_ShowLanguageDisclaimerCheck
+      conditions:
+        - id: If_ShowLanguageDisclaimer
+          condition: =Local.ShowLanguageDisclaimer
+          actions:
+            - kind: SetVariable
+              id: Set_LanguageDisclaimerMessagePart1
+              variable: Local.LanguageDisclaimerMessage
+              value: =Concatenate("[[ACTION]]", Char(10), "{", Char(34), "type", Char(34), ":", Char(34), "LanguageInformation", Char(34), ",", Char(34), "payload", Char(34), ":{", Char(34), "locale", Char(34), ":")
+            - kind: SetVariable
+              id: Set_LanguageDisclaimerMessagePart2
+              variable: Local.LanguageDisclaimerMessage
+              value: =Concatenate(Local.LanguageDisclaimerMessage, Char(34), Local.ActiveConversationLanguage, Char(34))
+            - kind: SetVariable
+              id: Set_LanguageDisclaimerMessagePart3
+              variable: Local.LanguageDisclaimerMessage
+              value: =Concatenate(Local.LanguageDisclaimerMessage, "}}", Char(10), "[[/ACTION]]")
+            - kind: SendMessage
+              id: Send_LanguageDisclaimer
+              message: "{Local.LanguageDisclaimerMessage}"
+      elseActions: []
+    - kind: CreateConversation
+      id: Create_LegalPrerequisitesConversation
+      conversationId: Local.Conversation6274
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsLegalPrerequisitesAgent
+      agent:
+        name: ReportsLegalPrerequisitesAgent
+      conversationId: =System.ConversationId
+      input:
+        messages: =Local.ActiveConversationLanguage
+        externalLoop:
+          when: |-
+            =And(
+              Not(IsBlank(Last(Local.PreviusFlowResult).Text)),
+              IsBlank(Find("[NonCompliant]", Last(Local.PreviusFlowResult).Text)),
+              IsBlank(Find("[COMPLETED]", Last(Local.PreviusFlowResult).Text))
+            )
+      output:
+        autoSend: true
+        responseObject: false
+        messages: Local.PreviusFlowResult
+    - kind: SetVariable
+      id: Set_FinalLegalPrerequisitesResult
+      variable: Local.FinalResultFlujoPrevio
+      value: =First(ShowColumns(Local.PreviusFlowResult, Text)).Text
+    - kind: ConditionGroup
+      id: If_LegalPrerequisitesResultCheck
+      conditions:
+        - id: If_LegalPrerequisitesNonCompliant
+          condition: =Find("[NonCompliant]", Local.FinalResultFlujoPrevio) > 0
+          actions:
+            - kind: EndConversation
+              id: End_LegalPrerequisitesNonCompliant
+      elseActions: []
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsRestrictionAgent
+      agent:
+        name: ReportsRestrictionAgent
+      input:
+        messages: =System.LastMessage
+      output:
+        autoSend: false
+        messages: Local.RestrictionsMessage
+    - kind: ConditionGroup
+      conditions:
+        - condition: =Find("[Restriction]",First(ShowColumns(Local.RestrictionsMessage, Text)).Text) > 0
+          actions:
+            - kind: SendActivity
+              activity: "{First(ShowColumns(Local.RestrictionsMessage, Text)).Text}"
+              id: Send_ShowRestriction
+            - kind: EndConversation
+              id: End_RestrictionDetected
+          id: If_AnyRestrictionDetected
+      id: If_RestrictionValidationCheck
+      elseActions:
+        - kind: SetVariable
+          id: Set_AddressAction
+          variable: Local.AddressAction
+          value: =Concatenate("[[ACTION]]", Char(10), "{", Char(34), "type", Char(34), ":", Char(34), "AddressConfirmation", Char(34), ",", Char(34), "payload", Char(34), ":{", Char(34), "locale", Char(34), ":", Char(34), Local.ActiveConversationLanguage, Char(34), ",", Char(34), "ownerAddress", Char(34), ":", Char(34), "Applicant", Char(34), "}}", Char(10), "[[/ACTION]]")
+        - kind: Question
+          variable: Local.Address
+          id: AskQuestion_UserAddress
+          entity: StringPrebuiltEntity
+          skipQuestionMode: SkipOnFirstExecutionIfVariableHasValue
+          prompt: "{Local.AddressAction}"
+        - kind: ConditionGroup
+          id: If_AddressContainsTypeAddressCheck
+          conditions:
+            - id: If_AddressContainsTypeAddress
+              condition: =Find("||", Local.Address) > 0
+              actions:
+                - kind: SetVariable
+                  id: Set_TypeAddressFromAddressResponse
+                  variable: Local.TypeAddress
+                  value: =Trim(Last(Split(Local.Address, "||")).Value)
+                - kind: SetVariable
+                  id: Set_CleanAddress
+                  variable: Local.Address
+                  value: =Trim(First(Split(Local.Address, "||")).Value)
+          elseActions:
+            - kind: SetVariable
+              id: Set_AddressTypeConfirmationAction
+              variable: Local.AddressTypeConfirmationAction
+              value: =Concatenate("[[ACTION]]", Char(10), "{", Char(34), "type", Char(34), ":", Char(34), "AddressTypeConfirmation", Char(34), ",", Char(34), "payload", Char(34), ":{", Char(34), "locale", Char(34), ":", Char(34), Local.ActiveConversationLanguage, Char(34), "}}", Char(10), "[[/ACTION]]")
+            - kind: Question
+              variable: Local.TypeAddress
+              id: AskQuestion_UserAddressType
+              entity: StringPrebuiltEntity
+              skipQuestionMode: SkipOnFirstExecutionIfVariableHasValue
+              prompt: "{Local.AddressTypeConfirmationAction}"
+        - kind: InvokeAzureAgent
+          id: Agent_SharedContactInfoVerificationAndUpdateAgent
+          agent:
+            name: SharedContactInfoVerificationAndUpdateAgent
+          conversationId: =System.ConversationId
+          input:
+            externalLoop:
+              when: =Or(CountRows(Local.LatestMessage) = 0, And(IsBlank(Find("[COMPLETED]", IfError(Last(Local.LatestMessage).Text, ""))), IsBlank(Find("[ChangeLanguage]", IfError(Last(Local.LatestMessage).Text, "")))))
+            messages: =If(IsBlank(Coalesce(Local.ResumeContactInfoUserMessage, "")), Local.ActiveConversationLanguage, Concatenate(Local.ActiveConversationLanguage, " [USER_LAST_MESSAGE] ", Coalesce(Local.ResumeContactInfoUserMessage, ""), " [/USER_LAST_MESSAGE] "))
+          output:
+            autoSend: true
+            messages: Local.LatestMessage
+        - kind: ConditionGroup
+          id: If_ContactInfoLanguageChangeCheck
+          conditions:
+            - id: If_ContactInfoLanguageChanged
+              condition: =Find("[ChangeLanguage]", IfError(Last(Local.LatestMessage).Text, "")) > 0
+              actions:
+                - kind: InvokeAzureAgent
+                  id: Agent_SharedConversationLanguageDetectorAfterContactInfo
+                  agent:
+                    name: SharedConversationLanguageDetectorAgent
+                  conversationId: =Local.Conversation740
+                  input:
+                    messages: =System.LastMessage.Text
+                  output:
+                    autoSend: false
+                    messages: Local.Language
+                - kind: SetVariable
+                  id: Set_ActiveConversationLanguageAfterContactInfoLanguageChange
+                  variable: Local.ActiveConversationLanguage
+                  value: |-
+                    =With(
+                      {
+                        RawLocale: Lower(
+                          Trim(
+                            Coalesce(
+                              IfError(Last(ShowColumns(Local.Language, Text)).Text, Blank()),
+                              IfError(First(ShowColumns(Local.Language, Text)).Text, Blank()),
+                              IfError(Last(Local.Language).Text, Blank()),
+                              IfError(First(Local.Language).Text, Blank()),
+                              ""
+                            )
+                          )
+                        )
+                      },
+                      If(
+                        IfError(Find("ca-es", RawLocale), 0) > 0,
+                        "ca-ES",
+                        If(
+                          IfError(Find("oc-es", RawLocale), 0) > 0,
+                          "oc-ES",
+                          If(
+                            IfError(Find("en-us", RawLocale), 0) > 0,
+                            "en-US",
+                            If(
+                              IfError(Find("es-es", RawLocale), 0) > 0,
+                              "es-ES",
+                              Local.ActiveConversationLanguage
+                            )
+                          )
+                        )
+                      )
+                    )
+                - kind: SetVariable
+                  id: Set_ResumeContactInfoUserMessage
+                  variable: Local.ResumeContactInfoUserMessage
+                  value: =Coalesce(System.LastMessage.Text, "")
+                - kind: GotoAction
+                  id: GoTo_ContactInfoAgentAfterLanguageChange
+                  actionId: Agent_SharedContactInfoVerificationAndUpdateAgent
+          elseActions:
+            - kind: SetVariable
+              id: Set_ClearResumeContactInfoUserMessage
+              variable: Local.ResumeContactInfoUserMessage
+              value: =""
+        - kind: SetVariable
+          id: Set_ParsedContactInfo
+          variable: Local.ParsedContactInfo
+          value: |-
+            =With(
+                {
+                    RawText: Coalesce(Last(ShowColumns(Local.LatestMessage, Text)).Text, ""),
+                    StartTag: "[[ACTION]]",
+                    EndTag: "[[/ACTION]]"
+                },
+                With(
+                    {
+                        StartIndex: Find(StartTag, RawText),
+                        EndIndex: Find(EndTag, RawText)
+                    },
+                    If(
+                        StartIndex > 0 And EndIndex > StartIndex,
+                        With(
+                            {
+                    JsonBlock: Mid(RawText, StartIndex + Len(StartTag), EndIndex - (StartIndex + Len(StartTag)))
+                            },
+                  With(
+                    {
+                      EmailIdx: Find("""email""", JsonBlock),
+                      PhoneIdx: Find("""mobilePhone""", JsonBlock)
+                    },
+                    If(
+                      EmailIdx > 0 And PhoneIdx > 0,
+                      With(
+                        {
+                          E_Start: Mid(JsonBlock, EmailIdx + 7),
+                          P_Start: Mid(JsonBlock, PhoneIdx + 13)
+                        },
+                        With(
+                          {
+                            E_ValStart: Mid(E_Start, Find("""", E_Start) + 1),
+                            P_ValStart: Mid(P_Start, Find("""", P_Start) + 1)
+                          },
+                          Concatenate(
+                            "mail: ", Left(E_ValStart, Find("""", E_ValStart) - 1), Char(10),
+                            "phoneNumber: ", Left(P_ValStart, Find("""", P_ValStart) - 1)
+                          )
+                        )
+                      ),
+                      Blank()
+                    )
+                  )
+                        ),
+                        Blank()
+                    )
+                )
+            )
+        - kind: SetVariable
+          id: Set_CollectorInputWithAddressAndContact
+          variable: Local.InitialInput
+          value: |-
+            =Concatenate(
+                Local.InitialInput,
+                " [CONTACT_INFO_BLOCK] ",
+            Char(10),
+                If(
+                    IsBlank(Local.ParsedContactInfo),
+                    "",
+              Local.ParsedContactInfo
+                ),
+            Char(10),
+            "[/CONTACT_INFO_BLOCK] [ApplicantAddress] ",
+                Local.Address,
+                " [ApplicantAddressType] ",
+                Local.TypeAddress
+            )
+        - kind: SetVariable
+          id: Set_CreateApplicationAction
+          variable: Local.CreateApplicationAction
+          value: |-
+            ="[[ACTION]]
+            {""type"":""CreateApplication""}
+            [[/ACTION]]"
+        - kind: SendActivity
+          activity: "{Local.CreateApplicationAction}"
+          id: Send_CreateApplicationAction
+        - kind: SetVariable
+          id: Set_PreviewApproved
+          variable: Local.PreviewApproved
+          value: "false"
+        - kind: SetVariable
+          id: Set_CorrectionInput
+          variable: Local.CorrectionInput
+          value: =Local.InitialInput
+        - kind: InvokeAzureAgent
+          id: Agent_ReportsOpenAgent
+          agent:
+            name: ReportsOpenAgent
+          conversationId: =System.ConversationId
+          input:
+            messages: |-
+              =With(
+                {
+                  CollectorInput: If(
+                    IsBlank(Coalesce(Local.ResumeReportsOpenUserMessage, "")),
+                    Local.InitialInput,
+                    Concatenate(
+                      Local.InitialInput,
+                      " [USER_LAST_MESSAGE] ",
+                      Coalesce(Local.ResumeReportsOpenUserMessage, ""),
+                      " [/USER_LAST_MESSAGE]"
+                    )
+                  )
+                },
+                Concatenate(
+                  "[ACTIVE_CONVERSATION_LANGUAGE]",
+                  Local.ActiveConversationLanguage,
+                  "[/ACTIVE_CONVERSATION_LANGUAGE] ",
+                  "Language: ",
+                  Local.ActiveConversationLanguage,
+                  " ",
+                  CollectorInput
+                )
+              )
+            externalLoop:
+              when: |-
+                =Or(
+                  CountRows(Local.CollectorMessage) = 0,
+                  And(
+                    IsBlank(Find("[REPORT_COMPLETED]", IfError(Last(Local.CollectorMessage).Text, ""))),
+                    IsBlank(Find("[ModifyContactInfo]", IfError(Last(Local.CollectorMessage).Text, ""))),
+                    IsBlank(Find("[ModifyFactAddress]", IfError(Last(Local.CollectorMessage).Text, ""))),
+                    IsBlank(Find("[ModifyAddress]", IfError(Last(Local.CollectorMessage).Text, ""))),
+                    IsBlank(Find("[ChangeLanguage]", IfError(Last(Local.CollectorMessage).Text, "")))
+                  )
+                )
+          output:
+            autoSend: true
+            messages: Local.CollectorMessage
+        - kind: ConditionGroup
+          id: If_ReportsOpenLanguageChangeCheck
+          conditions:
+            - id: If_ReportsOpenLanguageChanged
+              condition: =Find("[ChangeLanguage]", IfError(Last(Local.CollectorMessage).Text, "")) > 0
+              actions:
+                - kind: InvokeAzureAgent
+                  id: Agent_SharedConversationLanguageDetectorAfterReportsOpen
+                  agent:
+                    name: SharedConversationLanguageDetectorAgent
+                  conversationId: =Local.Conversation740
+                  input:
+                    messages: =System.LastMessage.Text
+                  output:
+                    autoSend: false
+                    messages: Local.Language
+                - kind: SetVariable
+                  id: Set_ActiveConversationLanguageAfterReportsOpenLanguageChange
+                  variable: Local.ActiveConversationLanguage
+                  value: |-
+                    =With(
+                      {
+                        RawLocale: Lower(
+                          Trim(
+                            Coalesce(
+                              IfError(Last(ShowColumns(Local.Language, Text)).Text, Blank()),
+                              IfError(First(ShowColumns(Local.Language, Text)).Text, Blank()),
+                              IfError(Last(Local.Language).Text, Blank()),
+                              IfError(First(Local.Language).Text, Blank()),
+                              ""
+                            )
+                          )
+                        )
+                      },
+                      If(
+                        IfError(Find("ca-es", RawLocale), 0) > 0,
+                        "ca-ES",
+                        If(
+                          IfError(Find("oc-es", RawLocale), 0) > 0,
+                          "oc-ES",
+                          If(
+                            IfError(Find("en-us", RawLocale), 0) > 0,
+                            "en-US",
+                            If(
+                              IfError(Find("es-es", RawLocale), 0) > 0,
+                              "es-ES",
+                              Local.ActiveConversationLanguage
+                            )
+                          )
+                        )
+                      )
+                    )
+                - kind: SetVariable
+                  id: Set_ResumeReportsOpenUserMessage
+                  variable: Local.ResumeReportsOpenUserMessage
+                  value: =Coalesce(System.LastMessage.Text, "")
+                - kind: GotoAction
+                  id: GoTo_ReportsOpenAgentAfterLanguageChange
+                  actionId: Agent_ReportsOpenAgent
+          elseActions:
+            - kind: SetVariable
+              id: Set_ClearResumeReportsOpenUserMessage
+              variable: Local.ResumeReportsOpenUserMessage
+              value: =""
+        - kind: ConditionGroup
+          id: If_CollectorCompletionOrModifyContactCheck
+          conditions:
+            - id: If_CollectorReportCompleted
+              condition: =Find("[REPORT_COMPLETED]", IfError(Last(Local.CollectorMessage).Text, "")) > 0
+              actions: []
+          elseActions:
+            - kind: ConditionGroup
+              id: If_ModifyContactInfoTagFromCollectorCheck
+              conditions:
+                - id: If_ModifyContactInfoTagFromCollector
+                  condition: =Find("[ModifyContactInfo]", IfError(Last(Local.CollectorMessage).Text, "")) > 0
+                  actions:
+                    - kind: InvokeAzureAgent
+                      id: Agent_SharedModifyContactInfoAgent
+                      agent:
+                        name: SharedModifyContactInfoAgent
+                      conversationId: =System.ConversationId
+                      input:
+                        externalLoop:
+                          when: =Or(CountRows(Local.ModifyContactMessage) = 0, And(IsBlank(Find("[COMPLETED]", IfError(Last(Local.ModifyContactMessage).Text, ""))), IsBlank(Find("[ChangeLanguage]", IfError(Last(Local.ModifyContactMessage).Text, "")))))
+                        messages: |-
+                          =Concatenate(
+                            Local.ActiveConversationLanguage,
+                            " [USER_LAST_MESSAGE] ", Coalesce(Local.ResumeReportsModifyContactUserMessage, System.LastMessage.Text, ""), " [/USER_LAST_MESSAGE] ",
+                            " [COLLECTOR_LAST_MESSAGE] ", Coalesce(Last(Local.CollectorMessage).Text, ""), " [/COLLECTOR_LAST_MESSAGE] ",
+                            " [INITIAL_USER_INPUT] ", Coalesce(First(Split(Local.InitialInput, " Language:")).Value, Local.InitialInput), " [/INITIAL_USER_INPUT] ",
+                            " [CONTACT_INFO_BLOCK] ", If(IsBlank(Local.ParsedContactInfo), "", Substitute(Local.ParsedContactInfo, Char(10), " | ")), " [/CONTACT_INFO_BLOCK]"
+                          )
+                      output:
+                        autoSend: true
+                        messages: Local.ModifyContactMessage
+                    - kind: ConditionGroup
+                      id: If_ModifyContactInfoLanguageChangeCheck
+                      conditions:
+                        - id: If_ModifyContactInfoLanguageChanged
+                          condition: =Find("[ChangeLanguage]", IfError(Last(Local.ModifyContactMessage).Text, "")) > 0
+                          actions:
+                            - kind: InvokeAzureAgent
+                              id: Agent_SharedConversationLanguageDetectorAfterModifyContact
+                              agent:
+                                name: SharedConversationLanguageDetectorAgent
+                              conversationId: =Local.Conversation740
+                              input:
+                                messages: =System.LastMessage.Text
+                              output:
+                                autoSend: false
+                                messages: Local.Language
+                            - kind: SetVariable
+                              id: Set_ActiveConversationLanguageAfterModifyContactLanguageChange
+                              variable: Local.ActiveConversationLanguage
+                              value: |-
+                                =With(
+                                  {
+                                    RawLocale: Lower(
+                                      Trim(
+                                        Coalesce(
+                                          IfError(Last(ShowColumns(Local.Language, Text)).Text, Blank()),
+                                          IfError(First(ShowColumns(Local.Language, Text)).Text, Blank()),
+                                          IfError(Last(Local.Language).Text, Blank()),
+                                          IfError(First(Local.Language).Text, Blank()),
+                                          ""
+                                        )
+                                      )
+                                    )
+                                  },
+                                  If(
+                                    IfError(Find("ca-es", RawLocale), 0) > 0,
+                                    "ca-ES",
+                                    If(
+                                      IfError(Find("oc-es", RawLocale), 0) > 0,
+                                      "oc-ES",
+                                      If(
+                                        IfError(Find("en-us", RawLocale), 0) > 0,
+                                        "en-US",
+                                        If(
+                                          IfError(Find("es-es", RawLocale), 0) > 0,
+                                          "es-ES",
+                                          Local.ActiveConversationLanguage
+                                        )
+                                      )
+                                    )
+                                  )
+                                )
+                            - kind: SetVariable
+                              id: Set_ResumeReportsModifyContactUserMessage
+                              variable: Local.ResumeReportsModifyContactUserMessage
+                              value: =Coalesce(System.LastMessage.Text, "")
+                            - kind: GotoAction
+                              id: GoTo_ModifyContactInfoAgentAfterLanguageChange
+                              actionId: Agent_SharedModifyContactInfoAgent
+                      elseActions:
+                        - kind: SetVariable
+                          id: Set_ClearResumeReportsModifyContactUserMessage
+                          variable: Local.ResumeReportsModifyContactUserMessage
+                          value: =""
+                    - kind: SetVariable
+                      id: Set_ParsedContactInfoFromModifyAgent
+                      variable: Local.ParsedContactInfo
+                      value: |-
+                        =With(
+                          {
+                            RawText: Coalesce(Last(ShowColumns(Local.ModifyContactMessage, Text)).Text, ""),
+                            StartTag: "[[ACTION]]",
+                            EndTag: "[[/ACTION]]"
+                          },
+                          With(
+                            {
+                              StartIndex: Find(StartTag, RawText),
+                              EndIndex: Find(EndTag, RawText)
+                            },
+                            If(
+                              StartIndex > 0 And EndIndex > StartIndex,
+                              With(
+                                {
+                                  JsonBlock: Mid(RawText, StartIndex + Len(StartTag), EndIndex - (StartIndex + Len(StartTag)))
+                                },
+                                With(
+                                  {
+                                    EmailIdx: Find("""email""", JsonBlock),
+                                    PhoneIdx: Find("""mobilePhone""", JsonBlock)
+                                  },
+                                  If(
+                                    EmailIdx > 0 And PhoneIdx > 0,
+                                    With(
+                                      {
+                                        E_Start: Mid(JsonBlock, EmailIdx + 7),
+                                        P_Start: Mid(JsonBlock, PhoneIdx + 13)
+                                      },
+                                      With(
+                                        {
+                                          E_ValStart: Mid(E_Start, Find("""", E_Start) + 1),
+                                          P_ValStart: Mid(P_Start, Find("""", P_Start) + 1)
+                                        },
+                                        With(
+                                          {
+                                            EmailRaw: Trim(Left(E_ValStart, Find("""", E_ValStart) - 1)),
+                                            PhoneRaw: Trim(Left(P_ValStart, Find("""", P_ValStart) - 1))
+                                          },
+                                          With(
+                                            {
+                                              EmailNoLink: If(
+                                                StartsWith(EmailRaw, "[") And IfError(Find("](", EmailRaw), 0) > 0,
+                                                Mid(EmailRaw, 2, IfError(Find("](", EmailRaw), 0) - 2),
+                                                EmailRaw
+                                              ),
+                                              PhoneCompact: Substitute(Substitute(Substitute(Substitute(Substitute(Substitute(PhoneRaw, " ", ""), "-", ""), ".", ""), "(", ""), ")", ""), Char(9), "")
+                                            },
+                                            With(
+                                              {
+                                                EmailClean: Lower(Trim(Substitute(Substitute(Substitute(EmailNoLink, "<", ""), ">", ""), "mailto:", ""))),
+                                                PhoneClean: If(
+                                                  StartsWith(PhoneCompact, "+34"),
+                                                  Right(Mid(PhoneCompact, 4), 9),
+                                                  If(
+                                                    StartsWith(PhoneCompact, "0034"),
+                                                    Right(Mid(PhoneCompact, 5), 9),
+                                                    PhoneCompact
+                                                  )
+                                                )
+                                              },
+                                              Concatenate(
+                                                "mail: ", EmailClean, Char(10),
+                                                "phoneNumber: ", PhoneClean
+                                              )
+                                            )
+                                          )
+                                        )
+                                      )
+                                    ),
+                                    Local.ParsedContactInfo
+                                  )
+                                )
+                              ),
+                              Local.ParsedContactInfo
+                            )
+                          )
+                        )
+                    - kind: SetVariable
+                      id: Set_CollectorInputWithUpdatedContact
+                      variable: Local.InitialInput
+                      value: |-
+                        =With(
+                          {
+                            BaseInput: If(
+                              Find(" [CONTACT_INFO_BLOCK] ", Local.InitialInput) > 0,
+                              First(Split(Local.InitialInput, " [CONTACT_INFO_BLOCK] ")).Value,
+                              Local.InitialInput
+                            )
+                          },
+                          Concatenate(
+                            BaseInput,
+                            " [CONTACT_INFO_BLOCK] ",
+                            Char(10),
+                            If(
+                              IsBlank(Local.ParsedContactInfo),
+                              "",
+                              Local.ParsedContactInfo
+                            ),
+                            Char(10),
+                            "[/CONTACT_INFO_BLOCK] [ApplicantAddress] ",
+                            Local.Address,
+                            " [ApplicantAddressType] ",
+                            Local.TypeAddress
+                          )
+                        )
+                    - kind: GotoAction
+                      id: GoTo_ReportsOpenAgentAfterModifyContactInfo
+                      actionId: Agent_ReportsOpenAgent
+              elseActions:
+                - kind: ConditionGroup
+                  id: If_ModifyFactAddressTagFromCollectorCheck
+                  conditions:
+                    - id: If_ModifyFactAddressTagFromCollector
+                      condition: =Find("[ModifyFactAddress]", IfError(Last(Local.CollectorMessage).Text, "")) > 0
+                      actions:
+                        - kind: InvokeAzureAgent
+                          id: Agent_ReportsModifyAddressFactsAgent
+                          agent:
+                            name: ReportsModifyAddressFactsAgent
+                          conversationId: =System.ConversationId
+                          input:
+                            messages: |-
+                              =Concatenate(
+                                Local.ActiveConversationLanguage,
+                                " [CONVERSATION_ID] ", System.Conversation.Id, " [/CONVERSATION_ID] ",
+                                " [ADDRESS_DESCRIPTION] ", Trim(Substitute(IfError(Last(Local.CollectorMessage).Text, ""), "[ModifyFactAddress]", "")), " [/ADDRESS_DESCRIPTION]"
+                              )
+                          output:
+                            autoSend: false
+                            messages: Local.ModifyFactAddressMessage
+                        - kind: Question
+                          id: AskQuestion_ModifyFactAddressConfirmation
+                          variable: Local.ModifyFactAddressConfirmationResponse
+                          entity: StringPrebuiltEntity
+                          prompt: "{First(ShowColumns(Local.ModifyFactAddressMessage, Text)).Text}"
+                        - kind: SetVariable
+                          id: Set_CollectorInputWithModifiedAddress
+                          variable: Local.InitialInput
+                          value: |-
+                            =With(
+                              {
+                                BaseInput: If(
+                                  Find(" [ADDRESS_MODIFIED_BLOCK] ", Local.InitialInput) > 0,
+                                  First(Split(Local.InitialInput, " [ADDRESS_MODIFIED_BLOCK] ")).Value,
+                                  Local.InitialInput
+                                )
+                              },
+                              Concatenate(
+                                BaseInput,
+                                " [ADDRESS_MODIFIED_BLOCK] ",
+                                Trim(Substitute(IfError(Last(Local.CollectorMessage).Text, ""), "[ModifyFactAddress]", "")),
+                                " [/ADDRESS_MODIFIED_BLOCK]"
+                              )
+                            )
+                        - kind: GotoAction
+                          id: GoTo_ReportsOpenAgentAfterModifyFactAddress
+                          actionId: Agent_ReportsOpenAgent
+                  elseActions:
+                    - kind: ConditionGroup
+                      id: If_ModifyAddressTagFromCollectorCheck
+                      conditions:
+                        - id: If_ModifyAddressTagFromCollector
+                          condition: =Find("[ModifyAddress]", IfError(Last(Local.CollectorMessage).Text, "")) > 0
+                          actions:
+                            - kind: SetVariable
+                              id: Set_ModifyApplicantAddressAction
+                              variable: Local.ModifyApplicantAddressAction
+                              value: =Concatenate("[[ACTION]]", Char(10), "{", Char(34), "type", Char(34), ":", Char(34), "AddressConfirmation", Char(34), ",", Char(34), "payload", Char(34), ":{", Char(34), "actionKey", Char(34), ":", Char(34), "AddressConfirmationModify", Char(34), ",", Char(34), "locale", Char(34), ":", Char(34), Local.ActiveConversationLanguage, Char(34), "}}", Char(10), "[[/ACTION]]")
+                            - kind: Question
+                              variable: Local.ModifiedApplicantAddressRaw
+                              id: AskQuestion_ModifiedApplicantAddress
+                              entity: StringPrebuiltEntity
+                              prompt: "{Local.ModifyApplicantAddressAction}"
+                            - kind: ConditionGroup
+                              id: If_ModifiedApplicantAddressContainsTypeAddressCheck
+                              conditions:
+                                - id: If_ModifiedApplicantAddressContainsTypeAddress
+                                  condition: =Find("||", Local.ModifiedApplicantAddressRaw) > 0
+                                  actions:
+                                    - kind: SetVariable
+                                      id: Set_TypeAddressFromModifiedApplicantAddress
+                                      variable: Local.TypeAddress
+                                      value: =Trim(Last(Split(Local.ModifiedApplicantAddressRaw, "||")).Value)
+                                    - kind: SetVariable
+                                      id: Set_AddressFromModifiedApplicantAddress
+                                      variable: Local.Address
+                                      value: =Trim(First(Split(Local.ModifiedApplicantAddressRaw, "||")).Value)
+                              elseActions:
+                                - kind: SetVariable
+                                  id: Set_AddressFromModifiedApplicantAddressRaw
+                                  variable: Local.Address
+                                  value: =Trim(Local.ModifiedApplicantAddressRaw)
+                            - kind: SetVariable
+                              id: Set_CollectorInputAfterModifyAddress
+                              variable: Local.InitialInput
+                              value: |-
+                                =With(
+                                  {
+                                    BaseInput: If(
+                                      Find(" [CONTACT_INFO_BLOCK] ", Local.InitialInput) > 0,
+                                      First(Split(Local.InitialInput, " [CONTACT_INFO_BLOCK] ")).Value,
+                                      Local.InitialInput
+                                    )
+                                  },
+                                  Concatenate(
+                                    BaseInput,
+                                    " [CONTACT_INFO_BLOCK] ",
+                                    Char(10),
+                                    If(
+                                      IsBlank(Local.ParsedContactInfo),
+                                      "",
+                                      Local.ParsedContactInfo
+                                    ),
+                                    Char(10),
+                                    "[/CONTACT_INFO_BLOCK] [ApplicantAddress] ",
+                                    Local.Address,
+                                    " [ApplicantAddressType] ",
+                                    Local.TypeAddress
+                                  )
+                                )
+                            - kind: GotoAction
+                              id: GoTo_ReportsOpenAgentAfterModifyAddress
+                              actionId: Agent_ReportsOpenAgent
+                      elseActions:
+                        - kind: GotoAction
+                          id: GoTo_ReportsOpenAgentFallback
+                          actionId: Agent_ReportsOpenAgent
+        - kind: SetVariable
+          id: Set_PreviewReadyAction
+          variable: Local.PreviewReady
+          value: |-
+            ="[[ACTION]]
+            {""type"":""EvidencesReadyPool"",""payload"":{""key"":""EvidencesReadyPool"",""locale"":""" & Local.ActiveConversationLanguage & """}}
+            [[/ACTION]]"
+        - kind: SetVariable
+          id: Set_ReportNarrative
+          variable: Local.ReportNarrative
+          value: =Coalesce(Concat(Local.CollectorMessage, Text & Char(10)), "")
+        - kind: Question
+          variable: Local.PreviewReadyResponse
+          id: AskQuestion_PreviewReadyConfirmation
+          entity: StringPrebuiltEntity
+          skipQuestionMode: SkipOnFirstExecutionIfVariableHasValue
+          prompt: "{Local.PreviewReady}"
+        - kind: SetVariable
+          id: Set_ConversationSummary
+          variable: Local.ConversationSummary
+          value: |-
+            =Concatenate(
+                Local.ReportNarrative,
+                " [CONVERSATION_ID] ",
+                System.Conversation.Id,
+                " [/CONVERSATION_ID] ",
+                " [CONTACT_INFO_BLOCK] ",
+                If(
+                    IsBlank(Local.ParsedContactInfo),
+                    "",
+              Substitute(Local.ParsedContactInfo, Char(10), " - ")
+                ),
+              " [/CONTACT_INFO_BLOCK] [ApplicantAddress] ",
+                Local.Address,
+                " [/ApplicantAddress] [ApplicantAddressType] ",
+                Local.TypeAddress,
+                " [/ApplicantAddressType]",
+                "\n[Language]\n",
+                Local.ActiveConversationLanguage,
+                "\n[/Language]"
+            )
+    - kind: CreateConversation
+      id: Create_FactClassificationConversation
+      conversationId: Local.FactClassificationConversation
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsFactClassificationAgent
+      agent:
+        name: ReportsFactClassificationAgent
+      conversationId: =Local.FactClassificationConversation
+      input:
+        messages: =Local.ReportNarrative
+      output:
+        autoSend: false
+        messages: Local.FactClassificationMessage
+    - kind: SetVariable
+      id: Set_FactCodeBlock
+      variable: Local.FactCodeBlock
+      value: |-
+        =With(
+          {
+            RawEnvelope: Coalesce(First(ShowColumns(Local.FactClassificationMessage, Text)).Text, ""),
+            ActionStartTag: "[[ACTION]]",
+            ActionEndTag: "[[/ACTION]]",
+            JsonToken: Concatenate(Char(34), "factCode", Char(34), ":", Char(34)),
+            OpenTag: "[FACT_CODE]",
+            CloseTag: "[/FACT_CODE]"
+          },
+          With(
+            {
+              ActionStartIndex: Find(ActionStartTag, RawEnvelope),
+              ActionEndIndex: Find(ActionEndTag, RawEnvelope)
+            },
+            With(
+              {
+                RawText: Trim(
+                  If(
+                    ActionStartIndex > 0 And ActionEndIndex > ActionStartIndex,
+                    Mid(
+                      RawEnvelope,
+                      ActionStartIndex + Len(ActionStartTag),
+                      ActionEndIndex - (ActionStartIndex + Len(ActionStartTag))
+                    ),
+                    RawEnvelope
+                  )
+                )
+              },
+              With(
+                {
+                  JsonIndex: Find(JsonToken, RawText),
+                  StartIndex: Find(OpenTag, RawText),
+                  EndIndex: Find(CloseTag, RawText)
+                },
+                With(
+                  {
+                    JsonFactValue: If(
+                      JsonIndex > 0,
+                      Trim(
+                        IfError(
+                          First(
+                            Split(
+                              Last(Split(RawText, JsonToken)).Value,
+                              Char(34)
+                            )
+                          ).Value,
+                          Blank()
+                        )
+                      ),
+                      Blank()
+                    ),
+                    TagFactValue: Trim(
+                      If(
+                        StartIndex > 0 And EndIndex > StartIndex,
+                        Mid(RawText, StartIndex + Len(OpenTag), EndIndex - (StartIndex + Len(OpenTag))),
+                        Blank()
+                      )
+                    )
+                  },
+                  With(
+                    {
+                      FactValue: Trim(Coalesce(JsonFactValue, TagFactValue, ""))
+                    },
+                    If(
+                      Len(FactValue) > 0,
+                      Concatenate("[FACT_CODE] ", FactValue, " [/FACT_CODE]"),
+                      "[FACT_CODE] [/FACT_CODE]"
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+    - kind: CreateConversation
+      id: Create_FactTypeClassificationConversation
+      conversationId: Local.FactTypeClassificationConversation
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsFactTypeClassificationAgent
+      agent:
+        name: ReportsFactTypeClassificationAgent
+      conversationId: =Local.FactTypeClassificationConversation
+      input:
+        messages: =Concatenate(Local.ReportNarrative, Char(10), Local.FactCodeBlock)
+      output:
+        autoSend: false
+        messages: Local.FactTypeClassificationMessage
+    - kind: SetVariable
+      id: Set_FactTypeCodeBlock
+      variable: Local.FactTypeCodeBlock
+      value: |-
+        =With(
+          {
+            RawEnvelope: Coalesce(First(ShowColumns(Local.FactTypeClassificationMessage, Text)).Text, ""),
+            ActionStartTag: "[[ACTION]]",
+            ActionEndTag: "[[/ACTION]]",
+            JsonToken: Concatenate(Char(34), "factTypeCode", Char(34), ":", Char(34)),
+            OpenTag: "[FACT_TYPE_CODE]",
+            CloseTag: "[/FACT_TYPE_CODE]"
+          },
+          With(
+            {
+              ActionStartIndex: Find(ActionStartTag, RawEnvelope),
+              ActionEndIndex: Find(ActionEndTag, RawEnvelope)
+            },
+            With(
+              {
+                RawText: Trim(
+                  If(
+                    ActionStartIndex > 0 And ActionEndIndex > ActionStartIndex,
+                    Mid(
+                      RawEnvelope,
+                      ActionStartIndex + Len(ActionStartTag),
+                      ActionEndIndex - (ActionStartIndex + Len(ActionStartTag))
+                    ),
+                    RawEnvelope
+                  )
+                )
+              },
+              With(
+                {
+                  JsonIndex: Find(JsonToken, RawText),
+                  StartIndex: Find(OpenTag, RawText),
+                  EndIndex: Find(CloseTag, RawText)
+                },
+                With(
+                  {
+                    JsonFactTypeValue: If(
+                      JsonIndex > 0,
+                      Trim(
+                        IfError(
+                          First(
+                            Split(
+                              Last(Split(RawText, JsonToken)).Value,
+                              Char(34)
+                            )
+                          ).Value,
+                          Blank()
+                        )
+                      ),
+                      Blank()
+                    ),
+                    TagFactTypeValue: Trim(
+                      If(
+                        StartIndex > 0 And EndIndex > StartIndex,
+                        Mid(RawText, StartIndex + Len(OpenTag), EndIndex - (StartIndex + Len(OpenTag))),
+                        Blank()
+                      )
+                    )
+                  },
+                  With(
+                    {
+                      FactTypeValue: Trim(Coalesce(JsonFactTypeValue, TagFactTypeValue, ""))
+                    },
+                    If(
+                      Len(FactTypeValue) > 0,
+                      Concatenate("[FACT_TYPE_CODE] ", FactTypeValue, " [/FACT_TYPE_CODE]"),
+                      "[FACT_TYPE_CODE] [/FACT_TYPE_CODE]"
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+    - kind: CreateConversation
+      id: Create_AddressFamilyClassificationConversation
+      conversationId: Local.AddressFamilyClassificationConversation
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsAddressFamilyClassificationAgent
+      agent:
+        name: ReportsAddressFamilyClassificationAgent
+      conversationId: =Local.AddressFamilyClassificationConversation
+      input:
+        messages: |-
+          =Concatenate(
+              Local.ReportNarrative,
+              " [CONVERSATION_ID] ",
+              System.Conversation.Id,
+              " [/CONVERSATION_ID]",
+              Char(10),
+              "[Language]",
+              Char(10),
+              Local.ActiveConversationLanguage,
+              Char(10),
+              "[/Language]"
+          )
+      output:
+        autoSend: false
+        messages: Local.AddressFamilyClassificationMessage
+    - kind: SetVariable
+      id: Set_AddressFamilyBlock
+      variable: Local.AddressFamilyBlock
+      value: |-
+        =With(
+          {
+            RawEnvelope: Coalesce(Concat(Local.AddressFamilyClassificationMessage, Text & Char(10)), ""),
+            ActionStartTag: "[[ACTION]]",
+            ActionEndTag: "[[/ACTION]]",
+            FactAddressesToken: Concatenate(Char(34), "factAddresses", Char(34), ":", Char(34)),
+            OtherAddressesToken: Concatenate(Char(34), "otherAddresses", Char(34), ":", Char(34)),
+            StartTag: "[FACT_ADDRESSES]",
+            EndTag: "[/OTHER_ADDRESSES]"
+          },
+          With(
+            {
+              ActionStartIndex: Find(ActionStartTag, RawEnvelope),
+              ActionEndIndex: Find(ActionEndTag, RawEnvelope)
+            },
+            With(
+              {
+                RawText: Trim(
+                  If(
+                    ActionStartIndex > 0 And ActionEndIndex > ActionStartIndex,
+                    Mid(
+                      RawEnvelope,
+                      ActionStartIndex + Len(ActionStartTag),
+                      ActionEndIndex - (ActionStartIndex + Len(ActionStartTag))
+                    ),
+                    RawEnvelope
+                  )
+                )
+              },
+              With(
+                {
+                  JsonFactIndex: Find(FactAddressesToken, RawText),
+                  JsonOtherIndex: Find(OtherAddressesToken, RawText),
+                  StartIndex: Find(StartTag, RawText),
+                  EndIndex: Find(EndTag, RawText)
+                },
+                With(
+                  {
+                    JsonFactValue: If(
+                      JsonFactIndex > 0,
+                      IfError(
+                        First(
+                          Split(
+                            Last(Split(RawText, FactAddressesToken)).Value,
+                            Char(34)
+                          )
+                        ).Value,
+                        Blank()
+                      ),
+                      Blank()
+                    ),
+                    JsonOtherValue: If(
+                      JsonOtherIndex > 0,
+                      IfError(
+                        First(
+                          Split(
+                            Last(Split(RawText, OtherAddressesToken)).Value,
+                            Char(34)
+                          )
+                        ).Value,
+                        Blank()
+                      ),
+                      Blank()
+                    ),
+                    LegacyBlock: If(
+                      StartIndex > 0 And EndIndex > StartIndex,
+                      Mid(RawText, StartIndex, EndIndex + Len(EndTag) - StartIndex),
+                      Blank()
+                    )
+                  },
+                  If(
+                    Or(JsonFactIndex > 0, JsonOtherIndex > 0),
+                    Concatenate(
+                      "[FACT_ADDRESSES]",
+                      Char(10),
+                      Trim(Substitute(Coalesce(JsonFactValue, ""), "||", Char(10))),
+                      Char(10),
+                      "[/FACT_ADDRESSES]",
+                      Char(10),
+                      "[OTHER_ADDRESSES]",
+                      Char(10),
+                      Trim(Substitute(Coalesce(JsonOtherValue, ""), "||", Char(10))),
+                      Char(10),
+                      "[/OTHER_ADDRESSES]"
+                    ),
+                    If(
+                      Not(IsBlank(LegacyBlock)),
+                      LegacyBlock,
+                      Concatenate(
+                        "[FACT_ADDRESSES]",
+                        Char(10),
+                        "[/FACT_ADDRESSES]",
+                        Char(10),
+                        "[OTHER_ADDRESSES]",
+                        Char(10),
+                        "[/OTHER_ADDRESSES]"
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+    - kind: CreateConversation
+      id: Create_AddressPointTypeClassificationConversation
+      conversationId: Local.AddressPointTypeClassificationConversation
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsAddressPointTypeClassificationAgent
+      agent:
+        name: ReportsAddressPointTypeClassificationAgent
+      conversationId: =Local.AddressPointTypeClassificationConversation
+      input:
+        messages: |-
+          =Concatenate(
+              Local.ReportNarrative,
+              " [CONVERSATION_ID] ",
+              System.Conversation.Id,
+              " [/CONVERSATION_ID]",
+              Char(10),
+              "[Language]",
+              Char(10),
+              Local.ActiveConversationLanguage,
+              Char(10),
+              "[/Language]",
+              Char(10),
+              Local.AddressFamilyBlock
+          )
+      output:
+        autoSend: false
+        messages: Local.AddressPointTypeClassificationMessage
+    - kind: SetVariable
+      id: Set_AddressPointTypeBlock
+      variable: Local.AddressPointTypeBlock
+      value: |-
+        =With(
+          {
+            RawEnvelope: Coalesce(Concat(Local.AddressPointTypeClassificationMessage, Text & Char(10)), ""),
+            ActionStartTag: "[[ACTION]]",
+            ActionEndTag: "[[/ACTION]]",
+            JsonToken: Concatenate(Char(34), "factAddressPointTypes", Char(34), ":", Char(34)),
+            StartTag: "[FACT_ADDRESS_POINTTYPES]",
+            EndTag: "[/FACT_ADDRESS_POINTTYPES]"
+          },
+          With(
+            {
+              ActionStartIndex: Find(ActionStartTag, RawEnvelope),
+              ActionEndIndex: Find(ActionEndTag, RawEnvelope)
+            },
+            With(
+              {
+                RawText: Trim(
+                  If(
+                    ActionStartIndex > 0 And ActionEndIndex > ActionStartIndex,
+                    Mid(
+                      RawEnvelope,
+                      ActionStartIndex + Len(ActionStartTag),
+                      ActionEndIndex - (ActionStartIndex + Len(ActionStartTag))
+                    ),
+                    RawEnvelope
+                  )
+                )
+              },
+              With(
+                {
+                  JsonIndex: Find(JsonToken, RawText),
+                  StartIndex: Find(StartTag, RawText),
+                  EndIndex: Find(EndTag, RawText)
+                },
+                With(
+                  {
+                    JsonPointTypesValue: If(
+                      JsonIndex > 0,
+                      IfError(
+                        First(
+                          Split(
+                            Last(Split(RawText, JsonToken)).Value,
+                            Char(34)
+                          )
+                        ).Value,
+                        Blank()
+                      ),
+                      Blank()
+                    ),
+                    LegacyBlock: If(
+                      StartIndex > 0 And EndIndex > StartIndex,
+                      Mid(RawText, StartIndex, EndIndex + Len(EndTag) - StartIndex),
+                      Blank()
+                    )
+                  },
+                  If(
+                    JsonIndex > 0,
+                    Concatenate(
+                      "[FACT_ADDRESS_POINTTYPES]",
+                      Char(10),
+                      Trim(Substitute(Coalesce(JsonPointTypesValue, ""), "||", Char(10))),
+                      Char(10),
+                      "[/FACT_ADDRESS_POINTTYPES]"
+                    ),
+                    If(
+                      Not(IsBlank(LegacyBlock)),
+                      LegacyBlock,
+                      Concatenate(
+                        "[FACT_ADDRESS_POINTTYPES]",
+                        Char(10),
+                        "[/FACT_ADDRESS_POINTTYPES]"
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+    - kind: SetVariable
+      id: Set_ConversationSummaryWithClassifications
+      variable: Local.ConversationSummaryWithClassifications
+      value: |-
+        =Concatenate(
+            Local.ConversationSummary,
+            " ",
+            Local.FactCodeBlock,
+            " ",
+            Local.FactTypeCodeBlock,
+            " ",
+            Local.AddressFamilyBlock,
+            " ",
+            Local.AddressPointTypeBlock
+        )
+    - kind: CreateConversation
+      id: Create_GeneratePreviewConversation
+      conversationId: Local.GeneratePreviewConversation
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsGeneratePreviewAgent
+      agent:
+        name: ReportsGeneratePreviewAgent
+      conversationId: =System.ConversationId
+      input:
+        messages: =Local.ConversationSummaryWithClassifications
+      output:
+        autoSend: true
+        responseObject: false
+        messages: Local.PreviewRaw
+    - kind: SetVariable
+      id: Set_PreviewMarkdownAction
+      variable: Local.Preview
+      value: |-
+        =With(
+            {
+                RawText: Coalesce(Last(ShowColumns(Local.PreviewRaw, Text)).Text, ""),
+                StartTag: "[[ACTION]]",
+                EndTag: "[[/ACTION]]"
+            },
+            With(
+                {
+                    StartIndex: Find(StartTag, RawText),
+                    EndIndex: Find(EndTag, RawText)
+                },
+                If(
+                    StartIndex > 0 And EndIndex > StartIndex,
+                    Mid(RawText, StartIndex, EndIndex + Len(EndTag) - StartIndex),
+                    ""
+                )
+            )
+        )
+    - kind: ConditionGroup
+      id: If_PreviewActionExtractedCheck
+      conditions:
+        - id: If_PreviewActionExtracted
+          condition: =Len(Local.Preview) > 0
+          actions: []
+      elseActions:
+        - kind: EndConversation
+          id: End_PreviewActionMissing
+    - kind: CreateConversation
+      id: Create_PreviewConfirmationConversation
+      conversationId: Local.Conversation3541
+    - kind: InvokeAzureAgent
+      id: Agent_SharedPreviewConfirmationAgent
+      agent:
+        name: SharedPreviewConfirmationAgent
+      conversationId: =System.ConversationId
+      input:
+        externalLoop:
+          when: =Not(Or(IfError(Find("[Confirmed]", Last(Local.PreviewConfirmationResponse).Text), 0) > 0, IfError(Find("[Modify]", Last(Local.PreviewConfirmationResponse).Text), 0) > 0, IfError(Find("[Translate]", Last(Local.PreviewConfirmationResponse).Text), 0) > 0))
+        messages: =Local.ActiveConversationLanguage
+      output:
+        autoSend: true
+        messages: Local.PreviewConfirmationResponse
+    - kind: ConditionGroup
+      id: If_PreviewConfirmationCheck
+      conditions:
+        - id: If_PreviewConfirmed
+          condition: =Find("[Confirmed]", IfError(Last(Local.PreviewConfirmationResponse).Text, "")) > 0
+          actions: []
+        - id: If_PreviewTranslate
+          condition: =Find("[Translate]", IfError(Last(Local.PreviewConfirmationResponse).Text, "")) > 0
+          actions:
+            - kind: SetVariable
+              id: Set_TargetLanguageSelectorLocale
+              variable: Local.TargetLanguageSelectorLocale
+              value: =Local.ActiveConversationLanguage
+            - kind: SetVariable
+              id: Set_TargetLanguageQuestionPrompt
+              variable: Local.TargetLanguageQuestionPrompt
+              value: |-
+                ="[[ACTION]]" & Char(10) &
+                "{""type"":""LegalText"",""payload"":{""key"":""LanguageQuestion"",""locale"":""" & Local.ActiveConversationLanguage & """}}" & Char(10) &
+                "[[/ACTION]]"
+            - kind: Question
+              id: AskQuestion_TargetLanguageSelection
+              variable: Local.TargetLanguageRawResponse
+              entity: StringPrebuiltEntity
+              prompt: "{Local.TargetLanguageQuestionPrompt}"
+            - kind: ConditionGroup
+              id: If_TargetLanguageSelectionCheck
+              conditions:
+                - id: If_TargetLanguageCatalan
+                  condition: =Find("catalan", Lower(Local.TargetLanguageRawResponse)) > 0
+                  actions:
+                    - kind: SetVariable
+                      id: Set_TargetLanguageCatalanLocale
+                      variable: Local.PresentationLanguage
+                      value: ="ca-ES"
+              elseActions:
+                - kind: SetVariable
+                  id: Set_TargetLanguageSpanishLocale
+                  variable: Local.PresentationLanguage
+                  value: ="es-ES"
+            - kind: SetVariable
+              id: Set_PresentationLanguageActionLanguage
+              variable: Local.PresentationLanguageActionLanguage
+              value: |-
+                ="[[ACTION]]
+                {
+                  ""type"":""PresentationLanguage"",
+                  ""payload"":{
+                    ""locale"" : """ & Local.PresentationLanguage & """
+                  }
+                }
+                [[/ACTION]]"
+            - kind: SendMessage
+              id: Send_PresentationLanguageActionLanguage
+              message: "{Local.PresentationLanguageActionLanguage}"
+            - kind: InvokeAzureAgent
+              id: Agent_ReportsPreviewContentTranslatorAgent
+              agent:
+                name: ReportsPreviewContentTranslatorAgent
+              conversationId: =System.ConversationId
+              input:
+                messages: =Concatenate("[TARGET_LANGUAGE]", Local.PresentationLanguage, "[/TARGET_LANGUAGE][PREVIEW_ACTION]", Local.Preview, "[/PREVIEW_ACTION]")
+              output:
+                autoSend: true
+            - kind: ConditionGroup
+              id: If_TranslatedSignedConfirmationLocaleCheck
+              conditions:
+                - id: If_TranslatedSignedConfirmationLocaleEnglish
+                  condition: =Local.ActiveConversationLanguage = "en-US"
+                  actions:
+                    - kind: SetVariable
+                      id: Set_TranslatedSignedConfirmationPromptEnglish
+                      variable: Local.TranslatedSignedConfirmationPrompt
+                      value: |-
+                        ="[[ACTION]]" & Char(10) &
+                        "{""type"":""SignedConfirmation"",""payload"":{""summary"":""Do you want to proceed with the signature?"",""okLabel"":""I confirm the details and sign"",""koLabel"":""I want to correct"",""locale"":""en-US""}}" & Char(10) &
+                        "[[/ACTION]]"
+              elseActions:
+                - kind: SetVariable
+                  id: Set_TranslatedSignedConfirmationPromptOccitan
+                  variable: Local.TranslatedSignedConfirmationPrompt
+                  value: |-
+                    ="[[ACTION]]" & Char(10) &
+                    "{""type"":""SignedConfirmation"",""payload"":{""summary"":""Vòs procedir ara signatura?"",""okLabel"":""Confirmi es donades e signi"",""koLabel"":""Vuelh corregir"",""locale"":""oc-ES""}}" & Char(10) &
+                    "[[/ACTION]]"
+            - kind: Question
+              id: AskQuestion_TranslatedPreviewConfirmationResponse
+              variable: Local.TranslatedPreviewConfirmationResponse
+              entity: StringPrebuiltEntity
+              prompt: "{Local.TranslatedSignedConfirmationPrompt}"
+            - kind: ConditionGroup
+              id: If_TranslatedPreviewConfirmationCheck
+              conditions:
+                - id: If_TranslatedPreviewConfirmed
+                  condition: =Or(Local.TranslatedPreviewConfirmationResponse = "I confirm the details and sign", Local.TranslatedPreviewConfirmationResponse = "Confirmi es donades e signi")
+                  actions: []
+                - id: If_TranslatedPreviewModify
+                  condition: =Or(Local.TranslatedPreviewConfirmationResponse = "I want to correct", Local.TranslatedPreviewConfirmationResponse = "Vuelh corregir")
+                  actions:
+                    - kind: SetVariable
+                      id: Set_CorrectionDetailsFromTranslatedPreviewModify
+                      variable: Local.CorrectionDetails
+                      value: =Local.TranslatedPreviewConfirmationResponse
+                    - kind: SetVariable
+                      id: Set_InitialInputForCorrectionAfterTranslatedModify
+                      variable: Local.InitialInput
+                      value: =Concatenate("[CORRECTION] ", Local.CorrectionDetails, " [PREVIOUS_SUMMARY] ", Local.ConversationSummary)
+                    - kind: GotoAction
+                      id: GoTo_ReportsOpenAgentFromTranslatedPreviewModify
+                      actionId: Agent_ReportsOpenAgent
+              elseActions:
+                - kind: SetVariable
+                  id: Set_CorrectionDetailsFromTranslatedPreviewElse
+                  variable: Local.CorrectionDetails
+                  value: =Local.TranslatedPreviewConfirmationResponse
+                - kind: SetVariable
+                  id: Set_InitialInputForCorrectionAfterTranslatedElse
+                  variable: Local.InitialInput
+                  value: =Concatenate("[CORRECTION] ", Local.CorrectionDetails, " [PREVIOUS_SUMMARY] ", Local.ConversationSummary)
+                - kind: GotoAction
+                  id: GoTo_ReportsOpenAgentFromTranslatedPreviewElse
+                  actionId: Agent_ReportsOpenAgent
+        - id: If_PreviewModify
+          condition: =Find("[Modify]", IfError(Last(Local.PreviewConfirmationResponse).Text, "")) > 0
+          actions:
+            - kind: SetVariable
+              id: Set_CorrectionDetailsFromRejectedPreview
+              variable: Local.CorrectionDetails
+              value: =Trim(Substitute(IfError(Last(Local.PreviewConfirmationResponse).Text, ""), "[Modify]", ""))
+            - kind: SetVariable
+              id: Set_CorrectionInputUpdated
+              variable: Local.InitialInput
+              value: =Concatenate("[CORRECTION] ", Local.CorrectionDetails, " [PREVIOUS_SUMMARY] ", Local.ConversationSummary)
+            - kind: GotoAction
+              actionId: Agent_ReportsOpenAgent
+              id: GoTo_ReportsOpenAgentFromPreviewModify
+      elseActions:
+        - kind: SetVariable
+          id: Set_CorrectionDetailsFromRejectedPreviewElse
+          variable: Local.CorrectionDetails
+          value: =Trim(IfError(Last(Local.PreviewConfirmationResponse).Text, ""))
+        - kind: SetVariable
+          id: Set_CorrectionInputUpdatedElse
+          variable: Local.InitialInput
+          value: =Concatenate("[CORRECTION] ", Local.CorrectionDetails, " [PREVIOUS_SUMMARY] ", Local.ConversationSummary)
+        - kind: GotoAction
+          actionId: Agent_ReportsOpenAgent
+          id: GoTo_ReportsOpenAgentFromPreviewElse
+    - kind: SetVariable
+      id: Set_LastActionSigned
+      variable: Local.LastAction
+      value: |-
+        ="[[ACTION]]
+        {""type"":""Signed""}
+        [[/ACTION]]"
+    - kind: SendActivity
+      activity: "{Local.LastAction}"
+      id: Send_LastActionSignedActivity
+    - kind: SetVariable
+      id: Set_InfoAndIdentifierActionAgent
+      variable: Local.InfoAndIdentifierActionAgent
+      value: |-
+        ="[[ACTION]]
+        {
+          ""type"":""Information"",
+          ""payload"":{
+            ""Key"": ""PostSign"",
+            ""locale"" : """ & Local.ActiveConversationLanguage & """
+          }
+        }
+        [[/ACTION]]
+        [[ACTION]]
+        {
+          ""type"":""Receipt"",
+          ""payload"":{
+            ""Key"": ""Receipt"",
+            ""locale"" : """ & Local.ActiveConversationLanguage & """
+          }
+        }
+        [[/ACTION]]"
+    - kind: SendActivity
+      id: Send_InfoAndIdentifierActionAgentActivity
+      activity: "{Local.InfoAndIdentifierActionAgent}"
+    - kind: InvokeAzureAgent
+      id: Agent_ReportsCaseRecommendationsAgent
+      agent:
+        name: ReportsCaseRecommendationsAgent
+      conversationId: =System.ConversationId
+      input:
+        messages: =Local.ActiveConversationLanguage
+      output:
+        autoSend: false
+        messages: Local.CaseRecommendationsRaw
+    - kind: SetVariable
+      id: Set_CaseRecommendationsAction
+      variable: Local.CaseRecommendationsAction
+      value: |-
+        =With(
+            {
+                RawText: Coalesce(First(ShowColumns(Local.CaseRecommendationsRaw, Text)).Text, ""),
+                StartTag: "[[ACTION]]",
+                EndTag: "[[/ACTION]]"
+            },
+            With(
+                {
+                    StartIndex: Find(StartTag, RawText),
+                    EndIndex: Find(EndTag, RawText)
+                },
+                If(
+                    StartIndex > 0 And EndIndex > StartIndex,
+                    Mid(RawText, StartIndex, EndIndex + Len(EndTag) - StartIndex),
+                    ""
+                )
+            )
+        )
+    - kind: ConditionGroup
+      id: If_CaseRecommendationsActionExtractedCheck
+      conditions:
+        - id: If_CaseRecommendationsActionExtracted
+          condition: =Len(Local.CaseRecommendationsAction) > 0
+          actions:
+            - kind: SendActivity
+              id: Send_CaseRecommendationsAction
+              activity: "{Local.CaseRecommendationsAction}"
+      elseActions: []
+    - kind: SetVariable
+      id: Set_FinishConversationAction
+      variable: Local.FinishConversation
+      value: |-
+        ="[[ACTION]]
+        {
+          ""type"":""Finished""
+        }
+        [[/ACTION]]"
+    - kind: SendActivity
+      activity: "{Local.FinishConversation}"
+      id: Send_FinishConversationActivity
+    - kind: EndConversation
+      id: End_ConversationWorkflowComplete
+id: ""
+name: Reports

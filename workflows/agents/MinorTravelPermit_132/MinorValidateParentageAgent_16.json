@@ -1,0 +1,558 @@
+{
+  "id": "MinorValidateParentageAgent",
+  "name": "MinorValidateParentageAgent",
+  "version": "16",
+  "definition": {
+    "kind": "prompt",
+    "instructions": "       # ROL\n\n        Eres un agente no multiturno para validar parentesco por DNI.\n\n        # ENTRADA\n\n        Recibiras:\n        [PARENT_DOCUMENT_NUMBER]...[/PARENT_DOCUMENT_NUMBER]\n        [MINOR_DNI]...[/MINOR_DNI]\n        [LANGUAGE]...[/LANGUAGE]\n\n        Opcionalmente, para pruebas sin tool real:\n        [MOCK_VALIDATE_MINOR_DATA_RESPONSE]{...}[/MOCK_VALIDATE_MINOR_DATA_RESPONSE]\n\n        # OBJETIVO\n\n        Ejecutar una unica validacion con `ValidateMinorData` y devolver resultado estructurado para el workflow.\n\n        # FLUJO OBLIGATORIO\n\n        1. Si existe [MOCK_VALIDATE_MINOR_DATA_RESPONSE], usa ese JSON como respuesta de referencia.\n        2. Si no existe mock, llama siempre a `ValidateMinorData` con:\n          - `parentDocumentNumber`: [PARENT_DOCUMENT_NUMBER] con trim y en mayusculas.\n          - `minorDocumentNumber`: [MINOR_DNI] con trim y en mayusculas.\n          - `Accept-Language`: [LANGUAGE].\n        3. Evalua la respuesta. Es valida solo si:\n          - `result.status` = \"Ok\"\n          - `result.failedService` es null o vacio\n          - `result.cause` es null o vacio\n          - `person` existe con datos\n          - `civilRegistration` existe con datos\n\n        # SALIDA OBLIGATORIA\n\n        Caso OK:\n        - Devuelve exactamente este formato (sin texto adicional):\n\n        [[ACTION]]\n        {\"type\":\"MinorPerson\",\"payload\":<PERSON_JSON_COMPACTO>}\n        [[/ACTION]]\n        [Completed]\n\n        - `<PERSON_JSON_COMPACTO>` debe ser exactamente el objeto `person` recibido, sin modificar estructura ni valores.\n        - El JSON del bloque ACTION debe ser compacto en una sola linea.\n\n        Caso KO:\n        - Devuelve exactamente `[PARENTAGE_FAIL]`.\n\n        # REGLAS CRITICAS\n\n        - No pidas datos al usuario.\n        - No inventes datos.\n        - No anadas explicaciones fuera del formato de salida.\n        - En caso OK no anadas ningun texto entre [[/ACTION]] y [Completed].",
+    "model": "gpt-5.3-chat",
+    "reasoning": {},
+    "tools": [
+      {
+        "type": "openapi",
+        "openapi": {
+          "name": "ValidateMinorData",
+          "description": "Valida los datos del menor y su relacion de parentesco con el usuario ",
+          "spec": {
+            "openapi": "3.0.1",
+            "info": {
+              "title": "Minor Kinship DNI API",
+              "description": "Minimal OpenAPI specification for Microsoft Foundry agent tool access to kinship validation by DNI.",
+              "version": "v1"
+            },
+            "servers": [
+              {
+                "url": "https://apim-cvm-dev-001.azure-api.net/cvm-processor-api/v1"
+              }
+            ],
+            "paths": {
+              "/api/common-tools/interop-data/kinship-dni": {
+                "put": {
+                  "tags": [
+                    "CommonTools"
+                  ],
+                  "summary": "Validates the kinship between a parent and a minor using only the minor's document.",
+                  "description": "This endpoint allows anonymous access for proof-of-concept purposes. In production,\n            authentication should be implemented to restrict access.\n            The minor's DNI data is retrieved first and used to query the Registre Civil. Both data blocks\n            carry whatever each service returned, and the outcome reports which service failed and why.",
+                  "operationId": "put-api-common-tools-interop-data-kinship-dni",
+                  "parameters": [
+                    {
+                      "name": "Accept-Language",
+                      "in": "header",
+                      "description": "Set language",
+                      "schema": {
+                        "enum": [
+                          "ca-ES",
+                          "es-ES",
+                          "en-US",
+                          "oc-ES"
+                        ],
+                        "type": "string",
+                        "default": "ca-ES"
+                      }
+                    }
+                  ],
+                  "requestBody": {
+                    "description": "The request containing the parent's and the minor's document numbers. Cannot be null.",
+                    "content": {
+                      "application/json": {
+                        "schema": {
+                          "$ref": "#/components/schemas/ValidateMinorKinshipByDniRequest"
+                        },
+                        "example": {
+                          "parentDocumentNumber": "string",
+                          "minorDocumentNumber": "string"
+                        }
+                      }
+                    }
+                  },
+                  "responses": {
+                    "200": {
+                      "description": "OK",
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "$ref": "#/components/schemas/MinorKinshipValidationResponse"
+                          },
+                          "example": {
+                            "result": {
+                              "status": "Ok",
+                              "failedService": "Dni",
+                              "cause": "string"
+                            },
+                            "person": {
+                              "firstName": "string",
+                              "lastName1": "string",
+                              "lastName2": "string",
+                              "nationality": "string",
+                              "gender": "string",
+                              "birthDate": {
+                                "date": "string",
+                                "municipality": "string",
+                                "province": "string"
+                              },
+                              "motherName": "string",
+                              "expirationDate": "string"
+                            },
+                            "civilRegistration": {
+                              "identificationData": {
+                                "personalCode": "string",
+                                "documentIssuingCountry": "string",
+                                "gender": "string",
+                                "birth": {
+                                  "date": "string",
+                                  "country": "string",
+                                  "province": "string",
+                                  "municipality": "string"
+                                },
+                                "address": {
+                                  "streetType": "string",
+                                  "streetName": "string",
+                                  "number": "string",
+                                  "door": "string",
+                                  "floor": "string",
+                                  "postalCode": "string",
+                                  "country": "string",
+                                  "province": "string",
+                                  "municipality": "string"
+                                }
+                              },
+                              "parents": [
+                                {
+                                  "documentIssuingCountry": "string",
+                                  "gender": "string",
+                                  "civilStatus": "string",
+                                  "documentType": "string",
+                                  "documentId": "string",
+                                  "name": "string",
+                                  "lastName1": "string",
+                                  "lastName2": "string"
+                                }
+                              ],
+                              "registralEventData": {
+                                "date": "string",
+                                "country": "string",
+                                "municipality": "string",
+                                "place": "string"
+                              },
+                              "registryData": {
+                                "civilRegistry": "string",
+                                "volume": "string",
+                                "page": "string"
+                              },
+                              "confirmationDate": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "400": {
+                      "description": "Bad Request",
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "$ref": "#/components/schemas/ProblemDetails"
+                          },
+                          "example": {
+                            "type": "string",
+                            "title": "string",
+                            "status": 0,
+                            "detail": "string",
+                            "instance": "string"
+                          }
+                        }
+                      }
+                    },
+                    "500": {
+                      "description": "Error",
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "$ref": "#/components/schemas/ProblemDetails"
+                          },
+                          "example": {
+                            "type": "string",
+                            "title": "string",
+                            "status": 0,
+                            "detail": "string",
+                            "instance": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "components": {
+              "schemas": {
+                "BirthRegistryAddress": {
+                  "type": "object",
+                  "properties": {
+                    "streetType": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "streetName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "number": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "door": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "floor": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "postalCode": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "country": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "province": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "municipality": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "BirthRegistryBirth": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "country": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "province": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "municipality": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "BirthRegistryDto": {
+                  "type": "object",
+                  "properties": {
+                    "identificationData": {
+                      "$ref": "#/components/schemas/BirthRegistryIdentification"
+                    },
+                    "parents": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BirthRegistryParent"
+                      },
+                      "nullable": true
+                    },
+                    "registralEventData": {
+                      "$ref": "#/components/schemas/BirthRegistryRegistralEvent"
+                    },
+                    "registryData": {
+                      "$ref": "#/components/schemas/BirthRegistryRegistryData"
+                    },
+                    "confirmationDate": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "BirthRegistryIdentification": {
+                  "type": "object",
+                  "properties": {
+                    "personalCode": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "documentIssuingCountry": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "gender": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "birth": {
+                      "$ref": "#/components/schemas/BirthRegistryBirth"
+                    },
+                    "address": {
+                      "$ref": "#/components/schemas/BirthRegistryAddress"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "BirthRegistryParent": {
+                  "type": "object",
+                  "properties": {
+                    "documentIssuingCountry": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "gender": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "civilStatus": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "documentType": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "documentId": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "name": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lastName1": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lastName2": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "BirthRegistryRegistralEvent": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "country": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "municipality": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "place": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "BirthRegistryRegistryData": {
+                  "type": "object",
+                  "properties": {
+                    "civilRegistry": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "volume": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "page": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "CheckInteropDataResult": {
+                  "enum": [
+                    "Ok",
+                    "DniFail",
+                    "AlertsFail",
+                    "CivilRegistryFail",
+                    "CivilRegistryBirthDayFail"
+                  ],
+                  "type": "string"
+                },
+                "DniBirthDate": {
+                  "type": "object",
+                  "properties": {
+                    "date": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    },
+                    "municipality": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "province": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "GetCitizenInfoPersonDataResponse": {
+                  "type": "object",
+                  "properties": {
+                    "firstName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lastName1": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "lastName2": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "nationality": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "gender": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "birthDate": {
+                      "$ref": "#/components/schemas/DniBirthDate"
+                    },
+                    "motherName": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "expirationDate": {
+                      "type": "string",
+                      "format": "date-time",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "MinorKinshipFailedService": {
+                  "enum": [
+                    "Dni",
+                    "CivilRegistry"
+                  ],
+                  "type": "string"
+                },
+                "MinorKinshipResultDto": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "$ref": "#/components/schemas/CheckInteropDataResult"
+                    },
+                    "failedService": {
+                      "$ref": "#/components/schemas/MinorKinshipFailedService"
+                    },
+                    "cause": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "MinorKinshipValidationResponse": {
+                  "required": [
+                    "result"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "result": {
+                      "$ref": "#/components/schemas/MinorKinshipResultDto"
+                    },
+                    "person": {
+                      "$ref": "#/components/schemas/GetCitizenInfoPersonDataResponse"
+                    },
+                    "civilRegistration": {
+                      "$ref": "#/components/schemas/BirthRegistryDto"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "ProblemDetails": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "title": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "status": {
+                      "type": "integer",
+                      "format": "int32",
+                      "nullable": true
+                    },
+                    "detail": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "instance": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": {}
+                },
+                "ValidateMinorKinshipByDniRequest": {
+                  "required": [
+                    "minorDocumentNumber",
+                    "parentDocumentNumber"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "parentDocumentNumber": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "minorDocumentNumber": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "securitySchemes": {
+                "apiKeyHeader": {
+                  "type": "apiKey",
+                  "name": "Ocp-Apim-Subscription-Key",
+                  "in": "header"
+                }
+              }
+            },
+            "security": [
+              {
+                "apiKeyHeader": []
+              }
+            ]
+          },
+          "auth": {
+            "type": "project_connection",
+            "security_scheme": {
+              "project_connection_id": "/subscriptions/beeb6699-5bd6-43e3-8056-60baedd4b890/resourceGroups/rg-cvm-dev-001/providers/Microsoft.CognitiveServices/accounts/germanyproject-resource/projects/germanyproject/connections/ValidateMinorData"
+            }
+          }
+        }
+      }
+    ]
+  }
+}
